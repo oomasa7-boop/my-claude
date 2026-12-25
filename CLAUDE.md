@@ -7,5 +7,5 @@
 Codexが使えないとき(未ログイン、利用上限、通信不可)は、黙って代わりに実装せず、そのことを伝えてからClaude Codeが実装する。
 
 ## 目標
-作業の前に `docs/pdca/goal.md` のKGIとKPIを読み、どのKPIに効く作業かを意識する。
+作業の前に `docs/pdca/goal.md` のKGIとKPI、`docs/pdca/strategy.md` の戦略を読み、どのKPIに効く作業かを意識する。
 改善サイクルは `/pdca` で回す。記録は `docs/pdca/log.md` に残す。
