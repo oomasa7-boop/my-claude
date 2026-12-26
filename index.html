@@ -39,7 +39,7 @@
 </head>
 <body>
 <header>
-  <h1>My Claude <small style="font-size:11px;color:#999">v5</small></h1>
+  <h1>My Claude <small style="font-size:11px;color:#999">v6</small></h1>
   <select id="model">
     <option value="claude-sonnet-5-5">Sonnet 5.5</option>
     <option value="claude-opus-5-5">Opus 5.5</option>
@@ -94,9 +94,14 @@ $('saveKey').onclick = () => {
   const k = cleanKey($('keyInput').value);
   if (!/^sk-ant-\S{20,}$/.test(k)) { toast('APIキーの形式が正しくありません'); return; }
   apiKey = k; store.set('apiKey', k); showLogin(false);
+  $('keyInput').value = ''; $('keyInfo').textContent = '';
 };
 $('logout').onclick = () => {
-  if (confirm('APIキーを削除してログアウトしますか？')) { store.del('apiKey'); apiKey = ''; showLogin(true); }
+  if (confirm('APIキーを削除してログアウトしますか？')) {
+    store.del('apiKey'); apiKey = '';
+    $('keyInput').value = ''; $('keyInfo').textContent = '';
+    showLogin(true);
+  }
 };
 
 // ---- 会話表示 ----
