@@ -45,3 +45,4 @@ th:first-child, td:first-child { text-align:left; }
 a { color:var(--accent); }
 .grid > * { min-width:0; }
 input[type=file] { max-width:100%; }
+.big .extax { color:var(--accent); font-size:15px; font-weight:600; }

@@ -9,6 +9,8 @@
   // 率は0.01%単位の整数にして、小数の誤差を避ける
   const share = (amount, rate) => Math.round(amount * Math.round(rate * 100) / 10000);
 
+  const toExTax = n => Math.round(n * 10 / 11); // 税込(10%) → 税抜
+
   // rules: { tax:'ex'|'in', ranks:[{name,fixed,comm}], nom:[{from,rate}], free, retail:[{from,rate}], roles:[{name,rate}], holidayRate, absent, late, transitCap }
   // ranks の comm が 'yes' の人は、fixed と技術歩合の高いほう。それ以外は fixed だけ
   function calc(rules, row) {
@@ -28,7 +30,7 @@
       if (n > 100) errors.push(label + 'は100%以下で入力してください');
       return n;
     };
-    const exTax = n => rules.tax === 'in' ? Math.round(n * 10 / 11) : Math.round(n);
+    const exTax = n => rules.tax === 'in' ? toExTax(n) : Math.round(n);
     const pick = (amount, bands, label) => { // 届いた段の率を全体にかける
       const list = bands.map((b, i) => ({ from: i ? must(b.from, label + 'の境目') : 0, rate: rateOf(b.rate, label + 'の率') }));
       if (list.some((b, i) => i && b.from <= list[i - 1].from)) errors.push(label + 'の境目は、小さい順に入力してください');
@@ -83,6 +85,6 @@
       retailPay, roleSales, rolePay, holidaySales, family, holiday, life, adj, gross, deduct, trip, total, transit: cap === null ? transitIn : Math.min(transitIn, cap) };
   }
 
-  const api = { calc, parseNum };
+  const api = { calc, toExTax, parseNum };
   if (typeof module !== 'undefined') module.exports = api; else root.Payroll = api;
 })(this);

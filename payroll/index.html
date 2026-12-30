@@ -130,13 +130,14 @@ function renderRules() {
 
 function renderRows() {
   const names = key => [['', key === 'ranks' ? '選択してください' : 'なし'], ...cur.rules[key].filter(x => x.name).map(x => [x.name, x.name])];
+  const tax = cur.rules.tax === 'in' ? '(税込・円)' : '(税抜・円)';
   $('rows').replaceChildren(...cur.rows.map(r => el('section', { className: 'panel' },
     el('div', { className: 'grid' }, field(r, 'store', '店舗', false), field(r, 'name', '名前', false), select(r, 'rank', 'ランク', names('ranks')),
-      field(r, 'nom', '指名技術売上(円)'), field(r, 'free', 'フリー技術売上(円)'), field(r, 'retail', '店販売上(円)')),
+      field(r, 'nom', '指名技術売上' + tax), field(r, 'free', 'フリー技術売上' + tax), field(r, 'retail', '店販売上' + tax)),
     el('details', { open: ['role', 'family', 'holidaySales', 'life', 'adj', 'absent', 'late', 'early', 'trip', 'transit'].some(k => r[k]) },
       el('summary', { className: 'hint', textContent: '手当・控除・交通費' }),
-      el('div', { className: 'grid' }, select(r, 'role', '役職', names('roles')), field(r, 'roleSales', '店の技術売上(円)'),
-        field(r, 'family', '家族手当(円)'), field(r, 'holidaySales', '休日の施術技術売上(円)'), field(r, 'life', 'ライフカルテ手当(円)'),
+      el('div', { className: 'grid' }, select(r, 'role', '役職', names('roles')), field(r, 'roleSales', '店の技術売上' + tax),
+        field(r, 'family', '家族手当(円)'), field(r, 'holidaySales', '休日の施術技術売上' + tax), field(r, 'life', 'ライフカルテ手当(円)'),
         field(r, 'adjName', '調整給の名目', false), field(r, 'adj', '調整給(円)'),
         field(r, 'absent', '欠勤(回)'), field(r, 'late', '遅刻(回)'), field(r, 'early', '早退(回)'),
         field(r, 'trip', '旅行積立(円)'), field(r, 'transit', '交通費(円)')),
@@ -158,8 +159,8 @@ function update() {
     else {
       sum += c.total; done++;
       box.replaceChildren(...(c.useFixed ? [line(c.isComm ? `最低保証(技術歩合は${yen(c.nomPay + c.freePay)})` : '基本給', yen(c.main))]
-        : [line(`指名技術歩合 ${c.nomRate}%`, yen(c.nomPay)), line(`フリー技術歩合 ${c.freeRate}%`, yen(c.freePay))]));
-      for (const [label, v] of [[`店販歩合 ${c.retailRate}%`, c.retailPay], ['役職手当', c.rolePay], ['家族手当', c.family], ['休日手当', c.holiday],
+        : [line(`指名技術歩合 税抜${yen(c.nom)} × ${c.nomRate}%`, yen(c.nomPay)), line(`フリー技術歩合 税抜${yen(c.free)} × ${c.freeRate}%`, yen(c.freePay))]));
+      for (const [label, v] of [[`店販歩合 税抜${yen(c.retail)} × ${c.retailRate}%`, c.retailPay], ['役職手当', c.rolePay], ['家族手当', c.family], ['休日手当', c.holiday],
         ['ライフカルテ手当', c.life], [`調整給${r.adjName ? '(' + r.adjName + ')' : ''}`, c.adj], ['勤怠控除', -c.deduct], ['旅行積立控除', -c.trip]]) if (v) box.append(line(label, yen(v)));
       box.append(line('給与合計', yen(c.total), 'total'));
       if (c.transit) box.append(line('交通費(別に支給)', yen(c.transit)));
@@ -200,7 +201,9 @@ $('file').onchange = async () => {
   catch { alert('このファイルは読み込めませんでした。今のデータは変わっていません。'); return; }
   if (Object.values(next).every(m => m.rows.every(r => FIELDS.every(k => !r[k])))) { // ルールだけのファイル: スタッフの入力は残す
     const from = Object.keys(next).sort();
-    if (!confirm(`${from[0]}以降の計算ルールを置き換えますか？スタッフの入力は残ります。`)) return;
+    const flips = Object.keys(data).filter(k => { const f = from.filter(x => x <= k).pop(); return f && next[f].rules.tax !== data[k].rules.tax && data[k].rows.some(r => ['nom', 'free', 'retail', 'roleSales', 'holidaySales'].some(x => r[x])); });
+    const taxNote = flips.length ? `\n\n注意: ${flips.join('、')}に入力済みの売上は、これから「${next[from[0]].rules.tax === 'in' ? '税込' : '税抜'}」として計算されます。読み込んだ後に入れ直してください。` : '';
+    if (!confirm(`${from[0]}以降の計算ルールを置き換えますか？スタッフの入力は残ります。${taxNote}`)) return;
     for (const k of Object.keys(data)) { const src = from.filter(f => f <= k).pop(); if (src) data[k].rules = structuredClone(next[src].rules); }
     for (const k of from) data[k] ??= { rules: next[k].rules, rows: [] };
     if (ym < from[0]) ym = from[0];

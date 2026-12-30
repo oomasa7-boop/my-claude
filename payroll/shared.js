@@ -2,7 +2,7 @@
 (function (root) {
   const { parseNum } = typeof module !== 'undefined' ? require('./calc.js') : root.Payroll;
   const HEAD = '【給料の申告】';
-  const LABELS = { month: '月', store: '店舗', name: '名前', rank: 'ランク', role: '役職', nom: '指名技術売上', free: 'フリー技術売上', retail: '店販売上', roleSales: '店の技術売上',
+  const LABELS = { month: '月', store: '店舗', name: '名前', rank: 'ランク', role: '役職', tax: '売上の税', nom: '指名技術売上', free: 'フリー技術売上', retail: '店販売上', roleSales: '店の技術売上',
     family: '家族手当', holidaySales: '休日の施術技術売上', life: 'ライフカルテ手当', adjName: '調整給の名目', adj: '調整給', absent: '欠勤', late: '遅刻', early: '早退', trip: '旅行積立', transit: '交通費', total: '給与合計' };
   const blankReport = () => Object.fromEntries(Object.keys(LABELS).map(k => [k, '']));
 

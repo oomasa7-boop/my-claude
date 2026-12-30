@@ -27,7 +27,7 @@
     <h2>3. 結果</h2>
     <div id="out" aria-live="polite"></div>
     <button class="primary" id="ai" hidden>AIに渡す文章をコピー(名前なし)</button>
-    <p class="hint">売上はCSVと比べます。ランク、休日の売上、手当、欠勤などはCSVに載らないため、申告の内容をそのまま使っています。「手当・控除」がある人は、別に確認してください。</p>
+    <p class="hint">売上は税抜に直してCSVと比べます。ランク、休日の売上、手当、欠勤などはCSVに載らないため、申告の内容をそのまま使っています。「手当・控除」がある人は、別に確認してください。</p>
   </section>
 </main>
 <script src="calc.js"></script>
@@ -121,7 +121,8 @@ function update() {
     if (r.month !== ym) { bad(`申告が${r.month || '月の記載なし'}です(対象は${ym})`); return box; }
     if (used.has(key)) { bad('同じ名前の申告が2つあります'); return box; }
     used.add(key);
-    const mine = Payroll.calc(rules, r);
+    // 申告に書かれた税込・税抜に合わせて読む
+    const mine = Payroll.calc({ ...rules, tax: { 税込: 'in', 税抜: 'ex' }[r.tax] || rules.tax }, r);
     if (mine.total === undefined) { bad(mine.errors.join('、') || mine.empty); return box; }
     const found = agg.by[key], isComm = mine.isComm;
     if (!found && (mine.nom || mine.free || mine.retail)) { bad('この名前の売上がCSVにありません。名前の書き方を確認してください'); return box; }
