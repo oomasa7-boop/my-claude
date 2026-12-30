@@ -12,7 +12,7 @@
   const toExTax = n => Math.round(n * 10 / 11); // 税込(10%) → 税抜
 
   // rules: { tax:'ex'|'in', ranks:[{name,fixed,comm}], nom:[{from,rate}], free, retail:[{from,rate}], roles:[{name,rate}], holidayRate, absent, late, transitCap }
-  // ranks の comm が 'yes' の人は、fixed と技術歩合の高いほう。それ以外は fixed だけ
+  // ranks の comm が 'yes' の人は、fixed と「指名+フリー+店販の歩合」の高いほう。それ以外は fixed に店販歩合を足す
   function calc(rules, row) {
     const errors = [], notes = [];
     const num = (v, label) => {
@@ -73,14 +73,16 @@
     if (errors.length) return { errors: [...new Set(errors)], notes };
     if (isComm && nomIn === null) return { errors, notes, empty: '指名技術売上を入力すると計算します(ない月は0)' };
 
-    const nomPay = share(nom, nomRate), freePay = share(free, freeRate), retailPay = share(retail, retailRate);
-    const useFixed = !isComm || fixed > nomPay + freePay;
+    const nomPay = share(nom, nomRate), freePay = share(free, freeRate), retailComm = share(retail, retailRate);
+    const commTotal = nomPay + freePay + retailComm;
+    const useFixed = !isComm || fixed > commTotal;
+    const retailPay = isComm && useFixed ? 0 : retailComm; // 保証になった月は、店販歩合を別に足さない
     const main = useFixed ? fixed : nomPay + freePay;
     const gross = Math.round(main + retailPay + rolePay + family + holiday + life + adj);
     const total = Math.round(gross - deduct - trip);
     if (total < 0) return { errors: ['控除が支給額を超えています'], notes };
     if (cap !== null && transitIn > cap) notes.push('交通費は上限額にしています');
-    return { errors, notes, isComm, useFixed, fixed, nom, free, retail, nomRate, freeRate, retailRate, nomPay, freePay, main,
+    return { errors, notes, isComm, useFixed, fixed, nom, free, retail, nomRate, freeRate, retailRate, nomPay, freePay, retailComm, commTotal, main,
       retailPay, roleSales, rolePay, holidaySales, family, holiday, life, adj, gross, deduct, trip, total, transit: cap === null ? transitIn : Math.min(transitIn, cap) };
   }
 

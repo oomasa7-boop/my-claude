@@ -181,7 +181,7 @@ function update() {
     else if (c.empty) box.replaceChildren(line(c.empty, ''));
     else {
       sum += c.total; done++;
-      box.replaceChildren(...(c.useFixed ? [line(c.isComm ? `最低保証(技術歩合は${yen(c.nomPay + c.freePay)})` : '基本給', yen(c.main))]
+      box.replaceChildren(...(c.useFixed ? [line(c.isComm ? `最低保証(店販込みの歩合は${yen(c.commTotal)})` : '基本給', yen(c.main))]
         : [line(`指名技術歩合 税抜${yen(c.nom)} × ${c.nomRate}%`, yen(c.nomPay)), line(`フリー技術歩合 税抜${yen(c.free)} × ${c.freeRate}%`, yen(c.freePay))]));
       for (const [label, v] of [[`店販歩合 税抜${yen(c.retail)} × ${c.retailRate}%`, c.retailPay], ['役職手当', c.rolePay], ['家族手当', c.family], ['休日手当', c.holiday],
         ['ライフカルテ手当', c.life], [`調整給${r.adjName ? '(' + r.adjName + ')' : ''}`, c.adj], ['勤怠控除', -c.deduct], ['旅行積立控除', -c.trip]]) if (v) box.append(line(label, yen(v)));

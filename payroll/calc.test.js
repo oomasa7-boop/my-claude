@@ -17,9 +17,11 @@ test('固定のランクは、固定給に店販歩合を足す', () => {
   assert.equal(run({ rank: '固定', nom: '9000000', retail: '9999' }).total, 100500);
   assert.equal(run({ rank: '固定', retail: '10000' }).total, 100800);
 });
-test('歩合のランクは、保証額と技術歩合の高いほう', () => {
+test('歩合のランクは、保証額と「指名+フリー+店販」の高いほう', () => {
   const low = run({ rank: '歩合', nom: '500000', free: '50000', retail: '10000' });
-  assert.deepEqual([low.useFixed, low.total], [true, 110800]);
+  assert.deepEqual([low.useFixed, low.commTotal, low.retailPay, low.total], [true, 105800, 0, 110000]);
+  const byRetail = run({ rank: '歩合', nom: '500000', free: '50000', retail: '100000' }); // 店販を入れると保証額を超える
+  assert.deepEqual([byRetail.useFixed, byRetail.total], [false, 113000]);
   const high = run({ rank: '歩合', nom: '999999', free: '100000' });
   assert.deepEqual([high.useFixed, high.total], [false, 210000]);
 });
