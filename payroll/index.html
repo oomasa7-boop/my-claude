@@ -5,40 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>給料の計算</title>
-<style>
-  :root { color-scheme:light dark; --bg:#f6f5f2; --panel:#fff; --text:#222; --sub:#666; --line:#d8d5ce; --accent:#a8482a; --err:#b3261e; }
-  @media (prefers-color-scheme:dark) { :root { --bg:#1f1e1c; --panel:#2b2a27; --text:#eee; --sub:#aaa; --line:#48463f; --accent:#e58a6a; --err:#ff9a90; } }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; }
-  main { max-width:760px; margin:auto; padding:16px 16px 110px; }
-  h1 { font-size:20px; margin:0; }
-  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin-bottom:14px; }
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
-  summary { cursor:pointer; padding:4px 0; }
-  h2 { font-size:15px; margin:18px 0 4px; }
-  .panel > summary { font-weight:600; }
-  label { display:block; font-size:13px; color:var(--sub); }
-  input, select, button { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:9px 10px; min-height:44px; }
-  label input, label select { width:100%; display:block; font-size:16px; }
-  button { cursor:pointer; }
-  :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin:10px 0; align-items:end; }
-  .row { display:flex; gap:8px; align-items:end; margin:8px 0; }
-  .row label { flex:1; min-width:0; }
-  .hint { font-size:13px; color:var(--sub); margin:6px 0; }
-  .err { color:var(--err); font-size:14px; }
-  .result { border-top:1px solid var(--line); margin-top:12px; padding-top:10px; }
-  .line { display:flex; justify-content:space-between; gap:12px; font-size:14px; color:var(--sub); font-variant-numeric:tabular-nums; }
-  .line.total { color:var(--text); font-size:18px; font-weight:700; }
-  .actions { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0; }
-  footer { position:fixed; inset:auto 0 0; background:var(--panel); border-top:1px solid var(--line); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); }
-  footer div { max-width:728px; margin:auto; display:flex; justify-content:space-between; align-items:baseline; }
-  footer strong { font-size:22px; font-variant-numeric:tabular-nums; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
   <header><h1>給料の計算</h1><label>対象の月<input type="month" id="month"></label></header>
+  <p class="hint"><a href="staff.html">スタッフ用のかんたん画面</a> ・ <a href="check.html">サロンボードCSVとの二重チェック</a></p>
   <p id="storeErr" class="err" role="alert" hidden></p>
 
   <details class="panel" id="settings">

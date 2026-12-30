@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>わたしの給料</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="big">
+  <h1>わたしの給料</h1>
+  <p id="noRules" class="err" hidden>この月の給与ルールがありません。店長に確認してください。</p>
+  <section class="panel">
+    <h2>1. あなたについて</h2>
+    <label>何月分ですか？<input type="month" id="month"></label>
+    <label>名前<input data-k="name" autocomplete="off"><small>サロンボードと同じ書き方で入れてください</small></label>
+    <label>店舗<input data-k="store" autocomplete="off"></label>
+    <div id="ranks" role="radiogroup" aria-label="ランク"></div>
+  </section>
+  <section class="panel">
+    <h2>2. 今月の数字</h2>
+    <p class="hint" id="taxNote"></p>
+    <label data-comm>指名の技術売上<input data-k="nom" inputmode="numeric" autocomplete="off"><small>指名してくれたお客様の、カットやカラーなどの売上。なければ0</small></label>
+    <label data-comm>フリーの技術売上<input data-k="free" inputmode="numeric" autocomplete="off"><small>指名なしのお客様の、カットやカラーなどの売上</small></label>
+    <label>店販の売上<input data-k="retail" inputmode="numeric" autocomplete="off"><small>シャンプーなど、商品の売上</small></label>
+    <div class="grid">
+      <label>欠勤(回)<input data-k="absent" inputmode="numeric" autocomplete="off"></label>
+      <label>遅刻(回)<input data-k="late" inputmode="numeric" autocomplete="off"></label>
+      <label>早退(回)<input data-k="early" inputmode="numeric" autocomplete="off"></label>
+    </div>
+    <details>
+      <summary>手当や交通費がある人はこちら</summary>
+      <label>役職<select data-k="role" id="role"></select></label>
+      <label>役職手当の対象売上<input data-k="roleSales" inputmode="numeric" autocomplete="off"></label>
+      <label>家族手当<input data-k="family" inputmode="numeric" autocomplete="off"></label>
+      <label>休日手当<input data-k="holiday" inputmode="numeric" autocomplete="off"></label>
+      <label>ライフカルテ手当<input data-k="life" inputmode="numeric" autocomplete="off"></label>
+      <label>調整給の名目<input data-k="adjName" autocomplete="off"></label>
+      <label>調整給<input data-k="adj" inputmode="numeric" autocomplete="off"></label>
+      <label>旅行積立<input data-k="trip" inputmode="numeric" autocomplete="off"></label>
+      <label>交通費<input data-k="transit" inputmode="numeric" autocomplete="off"></label>
+    </details>
+  </section>
+  <section class="panel" aria-live="polite">
+    <h2>3. 給料</h2>
+    <div id="result"></div>
+    <button class="primary" id="copy" hidden>コピーして店長に送る</button>
+  </section>
+  <p class="hint">ここで出るのは、税金や社会保険料を引く前の金額です。残業代は入っていません。確定の金額は給与明細で確認してください。</p>
+</main>
+<script src="calc.js"></script>
+<script src="shared.js"></script>
+<script src="ui.js"></script>
+<script>
+const ME = 'payroll.me', row = Shared.blankReport();
+try { const me = JSON.parse(localStorage.getItem(ME) || '{}'); for (const k of ['name', 'store', 'rank']) if (typeof me[k] === 'string') row[k] = me[k]; } catch {}
+$('month').value = defaultMonth();
+let rules, answer;
+
+function setup() {
+  rules = Shared.rulesFor(RULES, $('month').value);
+  $('noRules').hidden = !!rules;
+  const ranks = (rules?.ranks || []).filter(r => r.name);
+  $('ranks').replaceChildren(...ranks.map(r => {
+    const i = el('input', { type: 'radio', name: 'rank', checked: r.name === row.rank });
+    i.onchange = () => { row.rank = r.name; update(); };
+    return el('label', { className: 'choice' }, i, r.name);
+  }));
+  $('role').replaceChildren(el('option', { value: '', textContent: 'なし' }), ...(rules?.roles || []).filter(r => r.name).map(r => el('option', { value: r.name, textContent: r.name })));
+  $('role').value = row.role;
+  if ($('role').selectedIndex < 0) $('role').value = row.role = '';
+  $('taxNote').textContent = rules?.tax === 'in' ? '売上は、消費税込みの金額を入れてください。' : '売上は、消費税を抜いた金額を入れてください。';
+  update();
+}
+function update() {
+  try { localStorage.setItem(ME, JSON.stringify({ name: row.name, store: row.store, rank: row.rank })); } catch {}
+  const rank = rules?.ranks.find(r => r.name === row.rank);
+  document.querySelectorAll('[data-comm]').forEach(e => e.hidden = rank?.comm !== 'yes');
+  answer = null; $('copy').hidden = true;
+  if (!rules) return $('result').replaceChildren();
+  const isComm = rank?.comm === 'yes', mine = { ...row, month: $('month').value, ...(isComm ? {} : { nom: '', free: '' }) };
+  const c = Payroll.calc(rules, mine);
+  if (c.errors.length) return $('result').replaceChildren(...c.errors.map(t => el('div', { className: 'err', textContent: t })));
+  if (c.empty) return $('result').replaceChildren(el('p', { className: 'hint', textContent: rank ? '指名の技術売上を入れると、ここに出ます(なければ0)' : 'ランクを選ぶと、ここに出ます' }));
+  const out = [el('div', { className: 'answer', textContent: yen(c.total) })];
+  if (c.isComm) {
+    out.push(line(`指名 ${yen(c.nom)} × ${c.nomRate}%`, yen(c.nomPay)), line(`フリー ${yen(c.free)} × ${c.freeRate}%`, yen(c.freePay)));
+    if (c.useFixed) out.push(line('歩合より保証額のほうが高いので、保証額', yen(c.fixed)));
+    else if (c.fixed) out.push(el('div', { className: 'hint', textContent: `保証額 ${yen(c.fixed)} より歩合のほうが高いので、歩合で計算しています` }));
+  } else out.push(line('基本給', yen(c.fixed)));
+  for (const [l, v] of [[`店販 ${yen(c.retail)} × ${c.retailRate}%`, c.retailPay], ['役職手当', c.rolePay], ['家族手当', c.family], ['休日手当', c.holiday], ['ライフカルテ手当', c.life], ['調整給', c.adj],
+    ['欠勤・遅刻・早退', -c.deduct], ['旅行積立', -c.trip]]) if (v) out.push(line(l, yen(v)));
+  if (c.transit) out.push(line('交通費(別にもらえます)', yen(c.transit)));
+  if (!row.name.trim()) out.push(el('div', { className: 'err', textContent: '送るには、名前を入れてください' }));
+  else { answer = Shared.toReport({ ...mine, total: String(c.total) }); $('copy').hidden = false; }
+  $('result').replaceChildren(...out);
+}
+document.querySelectorAll('[data-k]').forEach(i => { if (i.id !== 'role') i.value = row[i.dataset.k]; i.addEventListener('input', () => { row[i.dataset.k] = i.value; update(); }); });
+$('month').onchange = setup;
+$('copy').onclick = () => copy(answer, $('copy'));
+setup();
+</script>
+</body>
+</html>
