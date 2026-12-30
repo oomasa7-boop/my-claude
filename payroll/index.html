@@ -22,7 +22,7 @@
   <section class="panel">
     <button id="salon" class="primary">サロンボードのCSVから売上を入れる</button>
     <input type="file" id="salonFile" accept=".csv,text/csv" hidden>
-    <p class="hint" id="salonInfo">サロンボードの「売上集計」で、期間を1か月分、集計方法を「担当スタイリスト別」にしてダウンロードしたCSVを使います。1店舗分を選ぶと、全員の売上が入ります。名前で照らし合わせ、いない人は追加します。</p>
+    <p class="hint" id="salonInfo">サロンボードの「売上集計」で、期間を1か月分、集計方法を「担当スタイリスト別」にしてダウンロードしたCSVを使います。1店舗分を選ぶと、全員の売上が入ります。「名前 休日30%」の行は、その人の休日手当に入ります。名前で照らし合わせ、いない人は追加します。</p>
   </section>
   <div id="rows"></div>
   <div class="actions">
@@ -202,7 +202,7 @@ $('salonFile').onchange = async () => {
   for (const s of staff) {
     let r = find(s)[0];
     if (!r) cur.rows.push(r = { ...blankRow(), name: s.name });
-    Object.assign(r, { nom: put(s.nom), free: put(s.free), retail: put(s.retail), roleSales: put(sb.storeTech) });
+    Object.assign(r, { nom: put(s.nom), free: put(s.free), retail: put(s.retail), roleSales: put(sb.storeTech), ...(s.holidaySales ? { holidaySales: put(s.holidaySales) } : {}) });
     hit.add(r);
   }
   const rest = cur.rows.filter(r => !hit.has(r)).map(r => r.name || '(名前なし)');

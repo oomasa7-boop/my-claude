@@ -83,7 +83,15 @@
     const total = list.find(s => s.name === SB_TOTAL), staff = list.filter(s => s.name !== SB_TOTAL);
     if (!total) throw new Error(`「${SB_TOTAL}」の行がありません。CSVが途中で切れていないか確認してください`);
     for (const k of ['nom', 'free', 'retail']) if (staff.reduce((n, s) => n + s[k], 0) !== total[k]) throw new Error(`スタッフの合計が「${SB_TOTAL}」と合いません。CSVを取り直してください`);
-    return { staff, storeTech: total.nom + total.free };
+    // 「名前 休日30%」の行は、その人の休日の施術技術売上としてまとめる(店販は本人の店販に足す)
+    const merged = [];
+    const get = name => { let s = merged.find(x => nameKey(x.name) === nameKey(name)); if (!s) merged.push(s = { name, nom: 0, free: 0, retail: 0, holidaySales: 0 }); return s; };
+    for (const s of staff) {
+      const h = s.name.normalize('NFKC').match(/^(.+?)\s*休日\s*(?:\d+(?:\.\d+)?\s*%)?$/), to = get(h ? h[1] : s.name);
+      to.retail += s.retail;
+      if (h) to.holidaySales += s.nom + s.free; else { to.nom += s.nom; to.free += s.free; }
+    }
+    return { staff: merged, storeTech: total.nom + total.free };
   }
 
   // map: { mode:'detail'|'summary', tax:'in'|'ex', staff,date,amount,kind,shimei,nom,free,retail(列番号,-1はなし), kinds:{値:分類}, shimeis:{値:分類} }

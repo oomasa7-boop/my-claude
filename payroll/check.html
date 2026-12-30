@@ -27,7 +27,7 @@
     <h2>3. 結果</h2>
     <div id="out" aria-live="polite"></div>
     <button class="primary" id="ai" hidden>AIに渡す文章をコピー(名前なし)</button>
-    <p class="hint">売上は税抜に直してCSVと比べます。ランク、休日の売上、手当、欠勤などはCSVに載らないため、申告の内容をそのまま使っています。「手当・控除」がある人は、別に確認してください。</p>
+    <p class="hint">売上は税抜に直してCSVと比べます。休日の売上は、サロンボードの「名前 休日30%」の行と比べます。ランク、手当、欠勤などはCSVに載らないため、申告の内容をそのまま使っています。「手当・控除」がある人は、別に確認してください。</p>
   </section>
 </main>
 <script src="calc.js"></script>
@@ -37,11 +37,11 @@
 const NAMES = { staff: 'スタッフ名', date: '会計日(なければ「なし」)', amount: '金額', kind: '技術・店販の区分', shimei: '指名の有無', nom: '指名技術売上', free: 'フリー技術売上', retail: '店販売上' };
 const COLS = { detail: ['staff', 'date', 'amount', 'kind', 'shimei'], summary: ['staff', 'nom', 'free', 'retail'] };
 const SLACK = 10; // 税抜に直すときの端数として許す差(円)
-let salon = false, head = null, body = [], map = null, aiText = '';
+let salon = null, head = null, body = [], map = null, aiText = '';
 $('month').value = defaultMonth();
 
 $('csv').onchange = async () => {
-  salon = false; head = null; body = []; map = null; $('csvErr').textContent = ''; $('map').hidden = true;
+  salon = null; head = null; body = []; map = null; $('csvErr').textContent = ''; $('map').hidden = true;
   try {
     const seen = new Set();
     for (const f of $('csv').files) {
@@ -50,7 +50,7 @@ $('csv').onchange = async () => {
       seen.add(text);
       let rows = Shared.parseCsv(text);
       const sb = Shared.fromSalonBoard(rows);
-      if (sb) { salon = true; rows = [['スタッフ名', '指名技術売上', 'フリー技術売上', '店販売上'], ...sb.staff.map(s => [s.name, s.nom, s.free, s.retail].map(String))]; }
+      if (sb) { salon ??= { tech: 0, holiday: {} }; salon.tech += sb.storeTech; for (const s of sb.staff) { const k = Shared.nameKey(s.name); salon.holiday[k] = (salon.holiday[k] || 0) + s.holidaySales; } rows = [['スタッフ名', '指名技術売上', 'フリー技術売上', '店販売上'], ...sb.staff.map(s => [s.name, s.nom, s.free, s.retail].map(String))]; }
       if (!rows.length) throw new Error(`${f.name} が空です`);
       const at = Shared.findHeader(rows);
       if (head && head.join('\0') !== rows[at].join('\0')) throw new Error('列の並びが違うCSVは、同時に読み込めません');
@@ -115,7 +115,7 @@ function update() {
   if (!agg.used) return say('対象の月のデータがCSVにありません', 'err');
   const reports = Shared.fromReports($('reports').value);
   // CSVが1つ(1店舗分)のときだけ、全員の技術売上の合計を店の技術売上とみなす
-  const storeTech = $('csv').files.length === 1 ? Object.values(agg.by).reduce((n, s) => n + s.nom + s.free, 0) : null;
+  const storeTech = $('csv').files.length !== 1 ? null : salon ? Payroll.toExTax(salon.tech) : Object.values(agg.by).reduce((n, s) => n + s.nom + s.free, 0);
   const used = new Set(), ai = [];
   const cards = reports.map((r, i) => {
     const key = Shared.nameKey(r.name), box = el('div', { className: 'result' }, el('h2', { textContent: r.name || '(名前なし)' }));
@@ -127,14 +127,15 @@ function update() {
     const mine = Payroll.calc({ ...rules, tax: { 税込: 'in', 税抜: 'ex' }[r.tax] || rules.tax }, r);
     if (mine.total === undefined) { bad(mine.errors.join('、') || mine.empty); return box; }
     const found = agg.by[key], isComm = mine.isComm;
-    if (!found && (mine.nom || mine.free || mine.retail)) { bad('この名前の売上がCSVにありません。名前の書き方を確認してください'); return box; }
+    const holiday = salon && !isComm ? Payroll.toExTax(salon.holiday[key] || 0) : mine.holidaySales;
+    if (!found && !holiday && (mine.nom || mine.free || mine.retail)) { bad('この名前の売上がCSVにありません。名前の書き方を確認してください'); return box; }
     const s = found || { nom: 0, free: 0, retail: 0 };
     if (Object.values(s).some(v => v < 0)) { bad('CSVの売上の合計がマイナスです'); return box; }
     const roleSales = r.role && storeTech !== null ? storeTech : mine.roleSales;
-    const again = Payroll.calc({ ...rules, tax: 'ex' }, { ...r, roleSales: String(roleSales), holidaySales: String(mine.holidaySales), nom: String(s.nom), free: String(s.free), retail: String(s.retail) });
+    const again = Payroll.calc({ ...rules, tax: 'ex' }, { ...r, roleSales: String(roleSales), holidaySales: String(holiday), nom: String(s.nom), free: String(s.free), retail: String(s.retail) });
     if (again.total === undefined) { bad(again.errors.join('、')); return box; }
     const said = Shared.parseNum(r.total);
-    const table = [['指名技術売上', mine.nom, s.nom, SLACK, isComm], ['フリー技術売上', mine.free, s.free, SLACK, isComm], ['店販売上', mine.retail, s.retail, SLACK, true], ['店の技術売上', mine.roleSales, roleSales, SLACK, !!r.role && storeTech !== null], ['給与合計', said, again.total, SLACK, true]]
+    const table = [['指名技術売上', mine.nom, s.nom, SLACK, isComm], ['フリー技術売上', mine.free, s.free, SLACK, isComm], ['店販売上', mine.retail, s.retail, SLACK, true], ['休日の技術売上', mine.holidaySales, holiday, SLACK, !isComm && !!salon && !!(holiday || mine.holidaySales)], ['店の技術売上', mine.roleSales, roleSales, SLACK, !!r.role && storeTech !== null], ['給与合計', said, again.total, SLACK, true]]
       .filter(x => x[4]).map(([l, a, b, slack]) => ({ l, a, b, d: (a ?? 0) - b, ng: a === null || Number.isNaN(a) || Math.abs(a - b) > slack }));
     if (said !== mine.total) bad('申告の合計が、申告の数字から計算した結果と違います');
     const ng = table.some(x => x.ng) || said !== mine.total;
@@ -150,7 +151,7 @@ function update() {
   });
   const rest = Object.entries(agg.by).filter(([k]) => !used.has(k) && k !== Shared.nameKey(Shared.SB_FREE)).map(([, s]) => s);
   if (rest.length) cards.push(el('div', { className: 'result' }, el('h2', { textContent: '申告がまだの人(CSVに売上あり)' }),
-    ...rest.map(s => line(s.name, `指名 ${yen(s.nom)} / フリー ${yen(s.free)} / 店販 ${yen(s.retail)}`))));
+    ...rest.map(s => line(s.name, `指名 ${yen(s.nom)} / フリー ${yen(s.free)} / 店販 ${yen(s.retail)}${salon?.holiday[Shared.nameKey(s.name)] ? ` / 休日 ${yen(Payroll.toExTax(salon.holiday[Shared.nameKey(s.name)]))}` : ''}`))));
   $('out').replaceChildren(...cards);
   if (!ai.length) return;
   $('ai').hidden = false;

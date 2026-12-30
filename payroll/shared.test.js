@@ -33,11 +33,16 @@ test('サロンボードのCSV: オプションは技術に含め、フリーは
   const head = 'スタイリスト名,総売上,総売上_内訳_技術,総売上_内訳_店販,総売上_内訳_オプション,客単価,指名売上,指名売上_内訳_技術,指名売上_内訳_店販,指名売上_内訳_オプション';
   const text = head + '\rMIHON A ,1600,1000,500,100,9,900,700,150,50\rフリー,30,20,10,0,9,0,0,0,0\r';
   const r = X.fromSalonBoard(X.parseCsv(text + '店舗全体,1630,1020,510,100,9,900,700,150,50\r'));
-  assert.deepEqual(r, { staff: [{ name: 'MIHON A', nom: 750, free: 350, retail: 500 }, { name: 'フリー', nom: 0, free: 20, retail: 10 }], storeTech: 1120 });
+  assert.deepEqual(r, { staff: [{ name: 'MIHON A', nom: 750, free: 350, retail: 500, holidaySales: 0 }, { name: 'フリー', nom: 0, free: 20, retail: 10, holidaySales: 0 }], storeTech: 1120 });
   assert.throws(() => X.fromSalonBoard(X.parseCsv(text)), /途中で切れて/);
   assert.throws(() => X.fromSalonBoard(X.parseCsv(text + '店舗全体,1,1,1,1,9,1,1,1,1')), /合いません/);
   assert.equal(X.fromSalonBoard([['会計日', '金額']]), null);
   assert.equal(X.nameKey('Mihon Ａ '), X.nameKey('MIHON A'));
+});
+test('「名前 休日30%」の行は、本人の休日の技術売上になる', () => {
+  const head = 'スタイリスト名,総売上_内訳_技術,総売上_内訳_店販,総売上_内訳_オプション,指名売上_内訳_技術,指名売上_内訳_オプション\n';
+  const r = X.fromSalonBoard(X.parseCsv(head + 'MIHON,100,5,0,60,0\nMIHON　休日30%,200,7,10,50,0\nBETSU 休日３０％,30,0,0,0,0\n店舗全体,330,12,10,110,0'));
+  assert.deepEqual(r, { staff: [{ name: 'MIHON', nom: 60, free: 40, retail: 12, holidaySales: 210 }, { name: 'BETSU', nom: 0, free: 0, retail: 0, holidaySales: 30 }], storeTech: 340 });
 });
 test('スタッフ別の集計CSV', () => {
   const head = ['スタッフ名', '指名技術売上', 'フリー技術売上', '店販売上'];
