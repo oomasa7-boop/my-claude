@@ -83,16 +83,19 @@
     const total = list.find(s => s.name === SB_TOTAL), staff = list.filter(s => s.name !== SB_TOTAL);
     if (!total) throw new Error(`「${SB_TOTAL}」の行がありません。CSVが途中で切れていないか確認してください`);
     for (const k of ['nom', 'free', 'retail']) if (staff.reduce((n, s) => n + s[k], 0) !== total[k]) throw new Error(`スタッフの合計が「${SB_TOTAL}」と合いません。CSVを取り直してください`);
-    // 「名前 休日30%」の行は、その人の休日の施術技術売上としてまとめる(店販は本人の店販に足す)
+    // 「名前 休日30%」「名前(休日)」などの行は、その人の休日の施術技術売上としてまとめる(店販は本人の店販に足す)
     const merged = [];
     const get = name => { let s = merged.find(x => nameKey(x.name) === nameKey(name)); if (!s) merged.push(s = { name, nom: 0, free: 0, retail: 0, holidaySales: 0 }); return s; };
     for (const s of staff) {
-      const h = s.name.normalize('NFKC').match(/^(.+?)\s*休日\s*(?:\d+(?:\.\d+)?\s*%)?$/), to = get(h ? h[1] : s.name);
+      const h = s.name.normalize('NFKC').match(/^(.+?)[\s(\[【・_\-]*休日/), to = get(h ? h[1] : s.name);
       to.retail += s.retail;
       if (h) to.holidaySales += s.nom + s.free; else { to.nom += s.nom; to.free += s.free; }
     }
     return { staff: merged, storeTech: total.nom + total.free };
   }
+
+  // 行の名前か、覚えた別名(「、」区切り)のどれかがCSVの名前と同じか
+  const isNamed = (row, name) => [row.name, ...String(row.alias || '').split(/[、,]/)].some(n => n.trim() && nameKey(n) === nameKey(name));
 
   // 複数店舗で働く人の行をまとめる。multi が 'yes' の行(所属店舗)に、同じ名前の行の売上・回数・手当を足す
   // 役職と店の技術売上は所属店舗のものだけを使う。戻り値は rows と同じ並びで、まとめられた側は into に所属店舗の行番号が入る
@@ -141,6 +144,6 @@
     return { by, errors, used, otherMonth };
   }
 
-  const api = { HEAD, LABELS, blankReport, toReport, fromReports, rulesFor, decode, parseCsv, findHeader, guessCol, guessKind, guessShimei, aggregate, fromSalonBoard, combine, SB_FREE, monthOf, nameKey, parseNum };
+  const api = { HEAD, LABELS, blankReport, toReport, fromReports, rulesFor, decode, parseCsv, findHeader, guessCol, guessKind, guessShimei, aggregate, fromSalonBoard, combine, isNamed, SB_FREE, monthOf, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api; else root.Shared = api;
 })(this);
