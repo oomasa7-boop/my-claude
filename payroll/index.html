@@ -26,8 +26,8 @@
   </section>
   <section class="panel">
     <h2>全員の一覧</h2>
-    <p class="hint">遅刻・早退・欠勤の回数を入れると、すぐに減給されます。名前を押すと、その人の売上や手当の欄に移ります。</p>
-    <div class="scroll"><table class="list"><thead><tr><th>名前・ランク</th><th>遅刻</th><th>早退</th><th>欠勤</th><th>給与合計</th></tr></thead><tbody id="list"></tbody></table></div>
+    <p class="hint">ランクと役職は最初の月に選べば、翌月に引き継がれます。遅刻・早退・欠勤の回数を入れると、すぐに減給されます。名前を押すと、その人の売上や手当の欄に移ります。</p>
+    <div class="scroll"><table class="list"><thead><tr><th>スタッフ</th><th>遅刻</th><th>早退</th><th>欠勤</th><th>給与合計</th></tr></thead><tbody id="list"></tbody></table></div>
   </section>
   <div id="rows"></div>
   <div class="actions">
@@ -142,11 +142,11 @@ function renderRules() {
 }
 
 function renderRows() {
-  const names = key => [['', key === 'ranks' ? '選択してください' : 'なし'], ...cur.rules[key].filter(x => x.name).map(x => [x.name, x.name])];
+  const names = key => [['', key === 'ranks' ? 'ランクを選択' : '役職なし'], ...cur.rules[key].filter(x => x.name).map(x => [x.name, x.name])];
   const tax = cur.rules.tax === 'in' ? '(税込・円)' : '(税抜・円)';
   // 一覧と1人ずつの欄は同じデータを見ていて、update() の sync で表示をそろえる
   $('list').replaceChildren(...cur.rows.map((r, i) => el('tr', {},
-    el('td', {}, el('button', { className: 'name', onclick() { $('rows').children[i].scrollIntoView({ behavior: 'smooth' }); } }), select(r, 'rank', '', names('ranks'))),
+    el('td', {}, el('button', { className: 'name', onclick() { $('rows').children[i].scrollIntoView({ behavior: 'smooth' }); } }), select(r, 'rank', '', names('ranks')), select(r, 'role', '', names('roles'))),
     ...['late', 'early', 'absent'].map(k => el('td', {}, field(r, k, ''))), el('td'))));
   $('rows').replaceChildren(...cur.rows.map(r => el('section', { className: 'panel' },
     el('div', { className: 'grid' }, field(r, 'store', '店舗', false), field(r, 'name', '名前', false), select(r, 'rank', 'ランク', names('ranks')),
@@ -174,9 +174,10 @@ function update() {
     const c = Payroll.calc(cur.rules, r), box = document.querySelectorAll('#rows .result')[i], tr = $('list').children[i];
     const who = r.name || `${i + 1}人目`;
     tr.querySelector('.name').textContent = who;
-    [...tr.querySelectorAll('select, input')].forEach((e, n) => e.ariaLabel = `${who} ${['ランク', '遅刻', '早退', '欠勤'][n]}`);
+    [...tr.querySelectorAll('select, input')].forEach((e, n) => e.ariaLabel = `${who} ${['ランク', '役職', '遅刻', '早退', '欠勤'][n]}`);
     tr.lastChild.replaceChildren(...(c.errors.length ? [el('span', { className: 'bad', textContent: '要確認' })] : c.empty ? ['未計算'] :
-      [el('strong', { textContent: yen(c.total) }), ...(c.deduct ? [el('div', { className: 'bad', textContent: yen(-c.deduct) })] : [])]));
+      [el('strong', { textContent: yen(c.total) }), ...(c.deduct ? [el('div', { className: 'bad', textContent: yen(-c.deduct) })] : []),
+        ...(c.rolePay ? [el('div', { textContent: `役職 +${yen(c.rolePay)}` })] : r.role && !r.roleSales ? [el('div', { className: 'bad', textContent: '店の売上なし' })] : [])]));
     if (c.errors.length) box.replaceChildren(...c.errors.map(t => el('div', { className: 'err', textContent: t })));
     else if (c.empty) box.replaceChildren(line(c.empty, ''));
     else {
