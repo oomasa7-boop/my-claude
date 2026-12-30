@@ -23,6 +23,9 @@ test('明細を、月・指名・フリー・店販に分けて税抜で集計�
   assert.deepEqual(r.by, { 見本A: { name: '見本 A', nom: 9000, free: 5000, retail: 2000 } });
   assert.deepEqual([r.errors, r.used, r.otherMonth], [[], 5, 1]);
 });
+test('指名料とオプションは技術売上に入る', () => {
+  assert.deepEqual(['施術', '指名料', 'オプション', '店販', '入金'].map(X.guessKind), ['tech', 'tech', 'tech', 'retail', '']);
+});
 test('読めない行は黙って飛ばさずエラーにする', () => {
   assert.equal(X.aggregate([['A', '2030/1/1', 'abc', '施術', '有'], ['A', '', '1', '施術', '有'], ['', '2030/1/1', '1', '施術', '有']], map, '2030-01').errors.length, 3);
 });

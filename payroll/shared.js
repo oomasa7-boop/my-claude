@@ -55,7 +55,7 @@
     rows.slice(0, 15).forEach((r, i) => { if (score(r) > score(rows[best])) best = i; });
     return best;
   }
-  const guessKind = v => /店販|商品|物販/.test(v) ? 'retail' : /^(技術|施術|メニュー|クーポン)/.test(v) ? 'tech' : '';
+  const guessKind = v => /店販|商品|物販/.test(v) ? 'retail' : /^(技術|施術|メニュー|クーポン|オプション|指名料)/.test(v) ? 'tech' : '';
   const guessShimei = v => /フリー|無|なし|^0$|^×$/.test(v) ? 'free' : /指名|有|あり|^1$|^[○〇]$/.test(v) ? 'nom' : '';
 
   function money(v) { // 返金などのマイナスも読む
