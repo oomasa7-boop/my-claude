@@ -1,53 +1,51 @@
 // 実行: node --test payroll/calc.test.js
+// 公開リポジトリのため、数字はすべて架空のもの
 const test = require('node:test');
 const assert = require('node:assert');
 const { calc, parseNum } = require('./calc.js');
 
-const S = { tax: 'ex', method: 'whole', guarantee: '', tiers: [{ from: '', rate: '30' }, { from: '500000', rate: '40' }] };
-const run = (row, s) => calc({ ...S, ...s }, row);
+const R = {
+  tax: 'ex', free: '10', absent: '3000', late: '1000', transitCap: '5000',
+  ranks: [{ name: '固定', fixed: '100000', comm: '' }, { name: '歩合', fixed: '110000', comm: 'yes' }],
+  nom: [{ from: '', rate: '20' }, { from: '1000000', rate: '30' }],
+  retail: [{ from: '', rate: '5' }, { from: '10000', rate: '8' }],
+  roles: [{ name: '役職', rate: '0.5' }]
+};
+const run = (row, r) => calc({ ...R, ...r }, row);
 
-test('全体方式: 境目ちょうどから上の率', () => {
-  assert.equal(run({ sales: '499999' }).total, 150000);
-  assert.equal(run({ sales: '500,000' }).total, 200000);
+test('固定のランクは、固定給に店販歩合を足す', () => {
+  assert.equal(run({ rank: '固定', nom: '9000000', retail: '9999' }).total, 100500);
+  assert.equal(run({ rank: '固定', retail: '10000' }).total, 100800);
 });
-test('超過分方式: 超えた分だけ上の率', () => {
-  assert.equal(run({ sales: '800000' }, { method: 'slice' }).total, 270000);
-  assert.equal(run({ sales: '500000' }, { method: 'slice' }).total, 150000);
+test('歩合のランクは、保証額と技術歩合の高いほう', () => {
+  const low = run({ rank: '歩合', nom: '500000', free: '50000', retail: '10000' });
+  assert.deepEqual([low.useFixed, low.total], [true, 110800]);
+  const high = run({ rank: '歩合', nom: '999999', free: '100000' });
+  assert.deepEqual([high.useFixed, high.total], [false, 210000]);
 });
-test('税込の売上は税抜に直して計算', () => {
-  const r = run({ sales: '1100000' }, { tax: 'in' });
-  assert.equal(r.base, 1000000);
-  assert.equal(r.total, 400000);
+test('境目ちょうどから上の率を全体にかける', () => assert.equal(run({ rank: '歩合', nom: '1,000,000' }).total, 300000));
+test('税込入力は税抜に直してから境目を判定', () => {
+  assert.equal(run({ rank: '歩合', nom: '1100000' }, { tax: 'in' }).total, 300000);
+  assert.equal(run({ rank: '歩合', nom: '1099990' }, { tax: 'in' }).nomRate, 20);
 });
-test('個別の歩合率が歩合表より優先', () => {
-  assert.equal(run({ sales: '1000000', rate: '42.5' }).total, 425000);
-  assert.equal(run({ sales: '1000000', rate: '45' }, { tiers: [{ from: '', rate: '' }] }).total, 450000);
+test('手当と控除、交通費は別枠で上限まで', () => {
+  const r = run({ rank: '固定', role: '役職', roleSales: '2000000', family: '1000', holiday: '2000', life: '3000', adj: '4000',
+    absent: '1', late: '1', early: '1', trip: '500', transit: '6000' });
+  assert.deepEqual([r.rolePay, r.gross, r.deduct, r.total, r.transit], [10000, 120000, 5000, 114500, 5000]);
 });
-test('歩合が保障給に届かなければ差額を足す', () => {
-  const r = run({ sales: '300000', hours: '160' }, { guarantee: '1200' });
-  assert.deepEqual([r.comm, r.topUp, r.total], [90000, 102000, 192000]);
-  assert.equal(run({ sales: '1000000', hours: '160' }, { guarantee: '1200' }).topUp, 0);
-});
-test('割増: 残業25%・60時間超50%・深夜25%・休日35%', () => {
-  const p = row => run({ sales: '1000000', hours: '200', ...row }).premium; // 1時間2000円
-  assert.equal(p({ ot: '20' }), 10000);
-  assert.equal(p({ ot: '70' }), 40000);
-  assert.equal(p({ night: '10' }), 5000);
-  assert.equal(p({ holiday: '10' }), 7000);
-});
-test('間違った入力は計算せずエラー', () => {
-  for (const [row, s] of [
-    [{ sales: 'abc' }], [{ sales: '-1' }], [{ sales: '1', rate: '101' }],
-    [{ sales: '1', ot: '5' }], [{ sales: '1', hours: '10', ot: '11' }],
-    [{ sales: '1' }, { tiers: [{ from: '', rate: '' }] }],
-    [{ sales: '1' }, { tiers: [{ from: '', rate: '30' }, { from: '0', rate: '40' }] }]
+test('間違った入力やルール不足は計算せずエラー', () => {
+  for (const [row, r] of [
+    [{ rank: 'ない' }], [{ rank: '歩合', nom: 'abc' }], [{ rank: '歩合', nom: '-1' }], [{ rank: '固定', late: '0.5' }],
+    [{ rank: '固定', absent: '99' }], [{ rank: '固定', role: 'ない' }], [{ rank: '固定', late: '1' }, { late: '' }],
+    [{ rank: '歩合', nom: '1' }, { free: '' }], [{ rank: '歩合', nom: '1' }, { nom: [{ from: '', rate: '101' }] }],
+    [{ rank: '歩合', nom: '1' }, { nom: [{ from: '', rate: '1' }, { from: '0', rate: '2' }] }]
   ]) {
-    const r = run(row, s);
-    assert.ok(r.errors.length); assert.equal(r.total, undefined);
+    const c = run(row, r);
+    assert.ok(c.errors.length, JSON.stringify(row)); assert.equal(c.total, undefined);
   }
 });
-test('売上が空なら未入力、0なら0円', () => {
-  assert.ok(run({ sales: '' }).empty);
-  assert.equal(run({ sales: '0' }).total, 0);
+test('未入力なら計算しない。売上0なら保証額', () => {
+  assert.ok(run({}).empty); assert.ok(run({ rank: '歩合', nom: '' }).empty);
+  assert.equal(run({ rank: '歩合', nom: '0' }).total, 110000);
 });
 test('全角やカンマも読める', () => assert.equal(parseNum('１，２３４円'), 1234));
