@@ -94,6 +94,16 @@
     return { staff: merged, storeTech: total.nom + total.free };
   }
 
+  // スタッフ用: サロンボードの数字をそのまま写したもの → 指名・フリーの技術売上(オプションは技術に含める)
+  // 戻り値は { nom, free } か { error } か { missing }(まだ入力の途中)
+  function fromCopied({ allTech, allOpt, nomTech, nomOpt }) {
+    const [at, ao, nt, no] = [allTech, allOpt, nomTech, nomOpt].map(parseNum);
+    if ([at, ao, nt, no].some(Number.isNaN)) return { error: '売上は0以上の数字で入力してください' };
+    if (at === null || nt === null) return { missing: true };
+    if (nt > at || (no || 0) > (ao || 0)) return { error: '指名売上が総売上より大きくなっています。写した数字を確認してください' };
+    return { nom: nt + (no || 0), free: at + (ao || 0) - nt - (no || 0) };
+  }
+
   // 行の名前か、覚えた別名(「、」区切り)のどれかがCSVの名前と同じか
   const isNamed = (row, name) => [row.name, ...String(row.alias || '').split(/[、,]/)].some(n => n.trim() && nameKey(n) === nameKey(name));
 
@@ -156,7 +166,7 @@
     } catch { return null; }
   }
 
-  const api = { toLink, fromLink, HEAD, LABELS, blankReport, toReport, fromReports, rulesFor, decode, parseCsv, findHeader, guessCol, guessKind, guessShimei, aggregate, fromSalonBoard, combine, isNamed, SB_FREE, monthOf, nameKey, parseNum };
+  const api = { toLink, fromLink, HEAD, LABELS, blankReport, toReport, fromReports, rulesFor, decode, parseCsv, findHeader, guessCol, guessKind, guessShimei, aggregate, fromSalonBoard, combine, isNamed, fromCopied, SB_FREE, monthOf, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api;
   else {
     root.Shared = api;

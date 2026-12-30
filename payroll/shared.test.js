@@ -65,6 +65,13 @@ test('専用リンクのルールは元に戻せる。スタッフの行は入�
   assert.deepEqual(X.fromLink(link), { '2030-01': { rules, rows: [] } });
   for (const bad of ['', '#rules=', '#rules=abc', link.slice(0, -9), '#rules=e30', null]) assert.equal(X.fromLink(bad), null);
 });
+test('写した数字から指名とフリーを出す。写し間違いは止める', () => {
+  const f = (allTech, allOpt, nomTech, nomOpt) => X.fromCopied({ allTech, allOpt, nomTech, nomOpt });
+  assert.deepEqual(f('1,000', '100', '700', '50'), { nom: 750, free: 350 });
+  assert.deepEqual(f('1000', '', '0', ''), { nom: 0, free: 1000 });
+  assert.ok(f('', '', '700', '').missing); assert.ok(f('1000', '', '', '').missing);
+  for (const bad of [['100', '', '200', ''], ['100', '5', '50', '6'], ['x', '', '1', '']]) assert.ok(f(...bad).error);
+});
 test('スタッフ別の集計CSV', () => {
   const head = ['スタッフ名', '指名技術売上', 'フリー技術売上', '店販売上'];
   assert.deepEqual(['staff', 'nom', 'free', 'retail'].map(k => X.guessCol(head, k)), [0, 1, 2, 3]);
