@@ -91,12 +91,10 @@ function update() {
   const out = [el('div', { className: 'answer', textContent: yen(c.total) })];
   if (c.isComm) {
     out.push(line(`指名(税抜) ${yen(c.nom)} × ${c.nomRate}%`, yen(c.nomPay)), line(`フリー(税抜) ${yen(c.free)} × ${c.freeRate}%`, yen(c.freePay)));
-    if (c.retail) out.push(line(`店販(税抜) ${yen(c.retail)} × ${c.retailRate}%`, yen(c.retailComm)));
-    out.push(line('歩合の合計', yen(c.commTotal)));
     if (c.useFixed) out.push(line('歩合より保証額のほうが高いので、保証額', yen(c.fixed)));
     else if (c.fixed) out.push(el('div', { className: 'hint', textContent: `保証額 ${yen(c.fixed)} より歩合のほうが高いので、歩合で計算しています` }));
   } else out.push(line('基本給', yen(c.fixed)));
-  for (const [l, v] of [[`店販(税抜) ${yen(c.retail)} × ${c.retailRate}%`, c.isComm ? 0 : c.retailPay], ['役職手当', c.rolePay], ['家族手当', c.family], [`休日(税抜) ${yen(c.holidaySales)} × ${rules.holidayRate}%`, c.holiday], ['ライフカルテ手当', c.life], ['調整給', c.adj],
+  for (const [l, v] of [[`店販(税抜) ${yen(c.retail)} × ${c.retailRate}%`, c.retailPay], ['役職手当', c.rolePay], ['家族手当', c.family], [`休日(税抜) ${yen(c.holidaySales)} × ${rules.holidayRate}%`, c.holiday], ['ライフカルテ手当', c.life], ['調整給', c.adj],
     ['欠勤・遅刻・早退', -c.deduct], ['旅行積立', -c.trip]]) if (v) out.push(line(l, yen(v)));
   if (c.transit) out.push(line('交通費(別にもらえます)', yen(c.transit)));
   if (!row.name.trim()) out.push(el('div', { className: 'err', textContent: '送るには、名前を入れてください' }));
