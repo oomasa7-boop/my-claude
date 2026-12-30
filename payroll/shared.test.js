@@ -44,6 +44,15 @@ test('「名前 休日30%」の行は、本人の休日の技術売上になる'
   const r = X.fromSalonBoard(X.parseCsv(head + 'MIHON,100,5,0,60,0\nMIHON　休日30%,200,7,10,50,0\nBETSU 休日３０％,30,0,0,0,0\n店舗全体,330,12,10,110,0'));
   assert.deepEqual(r, { staff: [{ name: 'MIHON', nom: 60, free: 40, retail: 12, holidaySales: 210 }, { name: 'BETSU', nom: 0, free: 0, retail: 0, holidaySales: 30 }], storeTech: 340 });
 });
+test('複数店舗の人は所属店舗の行に合算し、ほかの同名の人は混ぜない', () => {
+  const rows = [{ store: '甲', name: 'A', nom: '100', late: '1', role: '役職', roleSales: '9' }, { store: '乙', name: 'a ', nom: '1,000', free: '5', late: '', multi: 'yes', role: '', roleSales: '7' },
+    { store: '甲', name: 'B', nom: '1' }, { store: '乙', name: 'B', nom: '2' }];
+  const r = X.combine(rows);
+  assert.deepEqual(r.map(x => x.into), [1, null, null, null]);
+  assert.deepEqual([r[1].row.nom, r[1].row.free, r[1].row.late, r[1].row.store, r[1].row.role, r[1].row.roleSales], ['1100', '5', '1', '乙・甲', '', '7']);
+  assert.deepEqual([r[2].row.nom, r[3].row.nom], ['1', '2']);
+  assert.equal(X.combine([{ name: 'A', nom: 'x' }, { name: 'A', nom: '1', multi: 'yes' }])[1].row.nom, 'x');
+});
 test('スタッフ別の集計CSV', () => {
   const head = ['スタッフ名', '指名技術売上', 'フリー技術売上', '店販売上'];
   assert.deepEqual(['staff', 'nom', 'free', 'retail'].map(k => X.guessCol(head, k)), [0, 1, 2, 3]);

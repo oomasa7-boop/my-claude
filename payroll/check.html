@@ -50,7 +50,7 @@ $('csv').onchange = async () => {
       seen.add(text);
       let rows = Shared.parseCsv(text);
       const sb = Shared.fromSalonBoard(rows);
-      if (sb) { salon ??= { tech: 0, holiday: {} }; salon.tech += sb.storeTech; for (const s of sb.staff) { const k = Shared.nameKey(s.name); salon.holiday[k] = (salon.holiday[k] || 0) + s.holidaySales; } rows = [['スタッフ名', '指名技術売上', 'フリー技術売上', '店販売上'], ...sb.staff.map(s => [s.name, s.nom, s.free, s.retail].map(String))]; }
+      if (sb) { salon ??= { tech: 0, holiday: {}, both: new Set() }; salon.tech += sb.storeTech; for (const s of sb.staff) { const k = Shared.nameKey(s.name); if (k in salon.holiday) salon.both.add(k); salon.holiday[k] = (salon.holiday[k] || 0) + s.holidaySales; } rows = [['スタッフ名', '指名技術売上', 'フリー技術売上', '店販売上'], ...sb.staff.map(s => [s.name, s.nom, s.free, s.retail].map(String))]; }
       if (!rows.length) throw new Error(`${f.name} が空です`);
       const at = Shared.findHeader(rows);
       if (head && head.join('\0') !== rows[at].join('\0')) throw new Error('列の並びが違うCSVは、同時に読み込めません');
@@ -142,6 +142,7 @@ function update() {
     if (!ng) box.append(el('p', { textContent: '○ 一致しています' })); else if (table.some(x => x.ng)) bad('CSVと違うところがあります');
     box.append(el('div', { className: 'scroll' }, el('table', {}, el('tr', {}, ...['', '申告', 'CSVから計算', '差'].map(t => el('th', { textContent: t }))),
       ...table.map(x => el('tr', { className: x.ng ? 'bad' : '' }, ...[x.l, x.a === null || Number.isNaN(x.a) ? '読めません' : yen(x.a), yen(x.b), yen(x.d)].map(t => el('td', { textContent: t })))))));
+    if (salon?.both.has(key)) box.append(el('p', { className: 'hint', textContent: '複数のCSVにいるため、売上を合算して比べています。同じ名前の別の人なら、1店舗ずつ確認してください' }));
     const extra = again.gross - again.main - again.retailPay;
     if (r.role && storeTech === null) box.append(el('p', { className: 'hint', textContent: 'CSVが複数あるため、店の技術売上は申告のまま使っています。店ごとに1つずつ読み込むと照合できます' }));
     if (extra || mine.deduct || mine.trip) box.append(el('p', { className: 'hint', textContent: `給与合計に入れた手当・控除: 手当 ${yen(extra)}、勤怠控除 ${yen(mine.deduct)}、旅行積立 ${yen(mine.trip)}` }));

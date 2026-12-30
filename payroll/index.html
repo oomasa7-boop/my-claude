@@ -20,9 +20,11 @@
   </details>
 
   <section class="panel">
+    <label>店舗名<input id="salonStore" list="stores" autocomplete="off" placeholder="例: 立川"></label><datalist id="stores"></datalist>
+    <p></p>
     <button id="salon" class="primary">サロンボードのCSVから売上を入れる</button>
     <input type="file" id="salonFile" accept=".csv,text/csv" hidden>
-    <p class="hint" id="salonInfo">サロンボードの「売上集計」で、期間を1か月分、集計方法を「担当スタイリスト別」にしてダウンロードしたCSVを使います。1店舗分を選ぶと、全員の売上が入ります。「名前 休日30%」の行は、その人の休日手当に入ります。名前で照らし合わせ、いない人は追加します。</p>
+    <p class="hint" id="salonInfo">サロンボードの「売上集計」で、期間を1か月分、集計方法を「担当スタイリスト別」にしてダウンロードしたCSVを使います。1店舗ずつ選ぶと、その店舗の全員の売上が入ります。何店舗でも続けて入れられます。「名前 休日30%」の行は、その人の休日手当に入ります。名前で照らし合わせ、いない人は追加します。</p>
   </section>
   <section class="panel">
     <h2>全員の一覧</h2>
@@ -48,8 +50,8 @@
 const $ = id => document.getElementById(id);
 const KEY = 'payroll.v1';
 const yen = n => n.toLocaleString('ja-JP') + '円';
-const FIELDS = ['store', 'name', 'rank', 'role', 'nom', 'free', 'retail', 'roleSales', 'family', 'holidaySales', 'life', 'adjName', 'adj', 'absent', 'late', 'early', 'trip', 'transit'];
-const KEEP = ['store', 'name', 'rank', 'role', 'family', 'trip', 'transit']; // 翌月に引き継ぐ項目
+const FIELDS = ['store', 'name', 'rank', 'role', 'nom', 'free', 'retail', 'roleSales', 'family', 'holidaySales', 'life', 'adjName', 'adj', 'absent', 'late', 'early', 'trip', 'transit', 'multi'];
+const KEEP = ['store', 'name', 'rank', 'role', 'multi', 'family', 'trip', 'transit']; // 翌月に引き継ぐ項目
 const LISTS = { ranks: ['name', 'fixed', 'comm'], nom: ['from', 'rate'], retail: ['from', 'rate'], roles: ['name', 'rate'] };
 const SINGLES = ['free', 'holidayRate', 'absent', 'late', 'transitCap'];
 const blank = keys => Object.fromEntries(keys.map(k => [k, '']));
@@ -146,18 +148,19 @@ function renderRows() {
   const tax = cur.rules.tax === 'in' ? '(税込・円)' : '(税抜・円)';
   // 一覧と1人ずつの欄は同じデータを見ていて、update() の sync で表示をそろえる
   $('list').replaceChildren(...cur.rows.map((r, i) => el('tr', {},
-    el('td', {}, el('button', { className: 'name', onclick() { $('rows').children[i].scrollIntoView({ behavior: 'smooth' }); } }), select(r, 'rank', '', names('ranks')), select(r, 'role', '', names('roles'))),
+    el('td', {}, el('button', { className: 'name', onclick() { $('rows').children[i].scrollIntoView({ behavior: 'smooth' }); } }), el('small', { className: 'store' }), select(r, 'rank', '', names('ranks')), select(r, 'role', '', names('roles'))),
     ...['late', 'early', 'absent'].map(k => el('td', {}, field(r, k, ''))), el('td'))));
   $('rows').replaceChildren(...cur.rows.map(r => el('section', { className: 'panel' },
     el('div', { className: 'grid' }, field(r, 'store', '店舗', false), field(r, 'name', '名前', false), select(r, 'rank', 'ランク', names('ranks')),
       field(r, 'nom', '指名技術売上' + tax), field(r, 'free', 'フリー技術売上' + tax), field(r, 'retail', '店販売上' + tax)),
-    el('details', { open: ['role', 'family', 'holidaySales', 'life', 'adj', 'absent', 'late', 'early', 'trip', 'transit'].some(k => r[k]) },
+    el('details', { open: ['role', 'family', 'holidaySales', 'life', 'adj', 'absent', 'late', 'early', 'trip', 'transit', 'multi'].some(k => r[k]) },
       el('summary', { className: 'hint', textContent: '手当・控除・交通費' }),
       el('div', { className: 'grid' }, select(r, 'role', '役職', names('roles')), field(r, 'roleSales', '店の技術売上' + tax),
         field(r, 'family', '家族手当(円)'), field(r, 'holidaySales', '休日の施術技術売上' + tax), field(r, 'life', 'ライフカルテ手当(円)'),
         field(r, 'adjName', '調整給の名目', false), field(r, 'adj', '調整給(円)'),
         field(r, 'absent', '欠勤(回)'), field(r, 'late', '遅刻(回)'), field(r, 'early', '早退(回)'),
-        field(r, 'trip', '旅行積立(円)'), field(r, 'transit', '交通費(円)')),
+        field(r, 'trip', '旅行積立(円)'), field(r, 'transit', '交通費(円)'),
+        select(r, 'multi', '複数店舗の売上を合算', [['', 'しない'], ['yes', 'する(ここが所属店舗)']])),
       el('button', { textContent: 'この人を削除', onclick() {
         if (!confirm(`${r.name || 'この人'}を${ym}から削除しますか？`)) return;
         cur.rows.splice(cur.rows.indexOf(r), 1); render(); changed();
@@ -169,12 +172,22 @@ function render() { renderRules(); renderRows(); update(); }
 function line(label, value, cls = '') { return el('div', { className: 'line ' + cls }, el('span', { textContent: label }), el('span', { textContent: value })); }
 function update() {
   let sum = 0, done = 0;
+  $('stores').replaceChildren(...[...new Set(Object.values(data).flatMap(m => m.rows.map(r => r.store.trim())))].filter(Boolean).map(value => el('option', { value })));
   document.querySelectorAll('#list input, #list select, #rows input, #rows select').forEach(e => e.sync());
-  cur.rows.forEach((r, i) => {
-    const c = Payroll.calc(cur.rules, r), box = document.querySelectorAll('#rows .result')[i], tr = $('list').children[i];
+  const merged = Shared.combine(cur.rows);
+  cur.rows.forEach((own, i) => {
+    const { row: r, into } = merged[i], c = Payroll.calc(cur.rules, r), box = document.querySelectorAll('#rows .result')[i], tr = $('list').children[i];
+    tr.classList.toggle('folded', into !== null);
     const who = r.name || `${i + 1}人目`;
     tr.querySelector('.name').textContent = who;
+    tr.querySelector('.store').textContent = own.store;
     [...tr.querySelectorAll('select, input')].forEach((e, n) => e.ariaLabel = `${who} ${['ランク', '役職', '遅刻', '早退', '欠勤'][n]}`);
+    if (into !== null) {
+      const to = `${cur.rows[into].store || '所属店舗'}に合算`;
+      tr.lastChild.replaceChildren(to); box.replaceChildren(line(to, ''));
+      return;
+    }
+    if (r !== own) box.dataset.stores = r.store; else delete box.dataset.stores;
     tr.lastChild.replaceChildren(...(c.errors.length ? [el('span', { className: 'bad', textContent: '要確認' })] : c.empty ? ['未計算'] :
       [el('strong', { textContent: yen(c.total) }), ...(c.deduct ? [el('div', { className: 'bad', textContent: yen(-c.deduct) })] : []),
         ...(c.rolePay ? [el('div', { textContent: `役職 +${yen(c.rolePay)}` })] : r.role && !r.roleSales ? [el('div', { className: 'bad', textContent: '店の売上なし' })] : [])]));
@@ -191,7 +204,7 @@ function update() {
       box.append(...c.notes.map(t => el('div', { className: 'hint', textContent: t })));
     }
   });
-  $('count').textContent = `給与合計(${done}/${cur.rows.length}人)`;
+  $('count').textContent = `給与合計(${done}/${merged.filter(m => m.into === null).length}人)`;
   $('sum').textContent = yen(sum);
 }
 
@@ -200,31 +213,39 @@ $('rules').addEventListener('change', () => { renderRows(); update(); });
 $('month').onchange = () => { if (/^\d{4}-\d{2}$/.test($('month').value)) { ym = $('month').value; openMonth(); } else $('month').value = ym; };
 $('addRow').onclick = () => { cur.rows.push(blankRow()); render(); changed(); };
 
-$('salon').onclick = () => $('salonFile').click();
+$('salon').onclick = () => {
+  if ($('salonStore').value.trim()) $('salonFile').click();
+  else { alert('先に店舗名を入れてください'); $('salonStore').focus(); }
+};
 $('salonFile').onchange = async () => {
-  const f = $('salonFile').files[0];
-  if (!f) return;
+  const f = $('salonFile').files[0], store = $('salonStore').value.trim();
+  if (!f || !store) return;
   let sb;
   try { sb = Shared.fromSalonBoard(Shared.parseCsv(Shared.decode(await f.arrayBuffer()))); if (!sb) throw new Error('サロンボードのスタイリスト別CSVではありません'); }
   catch (e) { alert('CSVを読み込めませんでした。' + e.message); return; }
   finally { $('salonFile').value = ''; }
   const put = n => String(cur.rules.tax === 'in' ? n : Payroll.toExTax(n));
   const staff = sb.staff.filter(s => s.name !== Shared.SB_FREE);
-  const find = s => cur.rows.filter(r => Shared.nameKey(r.name) === Shared.nameKey(s.name));
+  // 名前と店舗の両方で照らし合わせる(店舗が空の人は、この店舗の人とみなす)
+  const same = (a, b) => Shared.nameKey(a) === Shared.nameKey(b), here = r => !r.store.trim() || same(r.store, store);
+  const find = s => cur.rows.filter(r => same(r.name, s.name) && here(r));
   const twice = staff.filter(s => find(s).length > 1);
   if (twice.length) { alert(`同じ名前の人が2人以上います: ${twice.map(s => s.name).join('、')}`); return; }
   const added = staff.filter(s => !find(s).length);
-  if (!confirm(`${ym}の売上として${staff.length}人分を入れますか？\n入力済みの売上は置き換わります。${added.length ? `\n新しく追加: ${added.map(s => s.name).join('、')}` : ''}`)) return;
+  if (!confirm(`「${store}」の${ym}の売上として${staff.length}人分を入れますか？\n入力済みの売上は置き換わります。${added.length ? `\n新しく追加: ${added.map(s => s.name).join('、')}` : ''}`)) return;
   cur.rows = cur.rows.filter(r => FIELDS.some(k => r[k]));
   const hit = new Set();
   for (const s of staff) {
     let r = find(s)[0];
     if (!r) cur.rows.push(r = { ...blankRow(), name: s.name });
-    Object.assign(r, { nom: put(s.nom), free: put(s.free), retail: put(s.retail), roleSales: put(sb.storeTech), ...(s.holidaySales ? { holidaySales: put(s.holidaySales) } : {}) });
+    Object.assign(r, { store, nom: put(s.nom), free: put(s.free), retail: put(s.retail), roleSales: put(sb.storeTech), ...(s.holidaySales ? { holidaySales: put(s.holidaySales) } : {}) });
     hit.add(r);
   }
-  const rest = cur.rows.filter(r => !hit.has(r)).map(r => r.name || '(名前なし)');
-  $('salonInfo').textContent = `${staff.length}人分の売上を入れました。ランクが空の人は選んでください。` + (rest.length ? `CSVにいない人: ${rest.join('、')}` : '');
+  const rest = cur.rows.filter(r => !hit.has(r) && here(r)).map(r => r.name || '(名前なし)');
+  const twins = staff.filter(s => cur.rows.some(r => !hit.has(r) && !here(r) && same(r.name, s.name)) && !cur.rows.some(r => r.multi === 'yes' && same(r.name, s.name))).map(s => s.name);
+  $('salonStore').value = '';
+  $('salonInfo').textContent = `「${store}」の${staff.length}人分の売上を入れました。ランクが空の人は選んでください。` + (rest.length ? `CSVにいない人: ${rest.join('、')}。` : '') +
+    (twins.length ? `ほかの店舗にも同じ名前の人がいます: ${twins.join('、')}。別の人ならこのままで大丈夫です。同じ人なら、所属店舗のほうの名前を押し、「手当・控除・交通費」の中の「複数店舗の売上を合算」を「する」にしてください。` : '');
   render(); changed();
 };
 
@@ -233,7 +254,7 @@ function download(name, text, type) {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 $('csv').onclick = () => {
-  const results = cur.rows.map(r => [r, Payroll.calc(cur.rules, r)]);
+  const results = Shared.combine(cur.rows).filter(m => m.into === null).map(m => [m.row, Payroll.calc(cur.rules, m.row)]);
   const bad = results.filter(([, c]) => c.errors.length || c.empty).length;
   if (bad && !confirm(`計算できていない人が${bad}人います。その人の金額は空欄で書き出しますか？`)) return;
   const table = [['月', '店舗', '名前', 'ランク', '指名技術売上(税抜)', 'フリー技術売上(税抜)', '店販売上(税抜)', '指名技術歩合', 'フリー技術歩合', '基本給・最低保証', '店販歩合',

@@ -94,6 +94,24 @@
     return { staff: merged, storeTech: total.nom + total.free };
   }
 
+  // 複数店舗で働く人の行をまとめる。multi が 'yes' の行(所属店舗)に、同じ名前の行の売上・回数・手当を足す
+  // 役職と店の技術売上は所属店舗のものだけを使う。戻り値は rows と同じ並びで、まとめられた側は into に所属店舗の行番号が入る
+  const SUM = ['nom', 'free', 'retail', 'holidaySales', 'family', 'life', 'adj', 'absent', 'late', 'early', 'trip', 'transit'];
+  function combine(rows) {
+    return rows.map((r, i) => {
+      const group = r.name ? rows.map((x, n) => n).filter(n => nameKey(rows[n].name) === nameKey(r.name)) : [i];
+      const home = group.find(n => rows[n].multi === 'yes');
+      if (home === undefined || group.length < 2) return { row: r, into: null };
+      if (home !== i) return { row: r, into: home };
+      const all = group.map(n => rows[n]), row = { ...r, store: [r.store, ...all.filter(x => x !== r).map(x => x.store)].filter(Boolean).join('・') };
+      for (const k of SUM) {
+        const vals = all.map(x => x[k] || '').filter(Boolean), nums = vals.map(parseNum), bad = nums.findIndex(Number.isNaN);
+        row[k] = bad >= 0 ? vals[bad] : vals.length ? String(nums.reduce((a, b) => a + b, 0)) : '';
+      }
+      return { row, into: null };
+    });
+  }
+
   // map: { mode:'detail'|'summary', tax:'in'|'ex', staff,date,amount,kind,shimei,nom,free,retail(列番号,-1はなし), kinds:{値:分類}, shimeis:{値:分類} }
   function aggregate(rows, map, ym) {
     const by = {}, errors = []; let used = 0, otherMonth = 0;
@@ -123,6 +141,6 @@
     return { by, errors, used, otherMonth };
   }
 
-  const api = { HEAD, LABELS, blankReport, toReport, fromReports, rulesFor, decode, parseCsv, findHeader, guessCol, guessKind, guessShimei, aggregate, fromSalonBoard, SB_FREE, monthOf, nameKey, parseNum };
+  const api = { HEAD, LABELS, blankReport, toReport, fromReports, rulesFor, decode, parseCsv, findHeader, guessCol, guessKind, guessShimei, aggregate, fromSalonBoard, combine, SB_FREE, monthOf, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api; else root.Shared = api;
 })(this);
