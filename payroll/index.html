@@ -24,6 +24,11 @@
     <input type="file" id="salonFile" accept=".csv,text/csv" hidden>
     <p class="hint" id="salonInfo">サロンボードの「売上集計」で、期間を1か月分、集計方法を「担当スタイリスト別」にしてダウンロードしたCSVを使います。1店舗分を選ぶと、全員の売上が入ります。「名前 休日30%」の行は、その人の休日手当に入ります。名前で照らし合わせ、いない人は追加します。</p>
   </section>
+  <section class="panel">
+    <h2>全員の一覧</h2>
+    <p class="hint">遅刻・早退・欠勤の回数を入れると、すぐに減給されます。名前を押すと、その人の売上や手当の欄に移ります。</p>
+    <div class="scroll"><table class="list"><thead><tr><th>名前・ランク</th><th>遅刻</th><th>早退</th><th>欠勤</th><th>給与合計</th></tr></thead><tbody id="list"></tbody></table></div>
+  </section>
   <div id="rows"></div>
   <div class="actions">
     <button id="addRow">＋ スタッフを追加</button>
@@ -101,6 +106,7 @@ function el(tag, props = {}, ...kids) { const e = Object.assign(document.createE
 function field(obj, key, label, numeric = true) {
   const i = el('input', { value: obj[key], autocomplete: 'off', inputMode: numeric ? 'decimal' : 'text' });
   i.oninput = () => { obj[key] = i.value; changed(); };
+  i.sync = () => { if (document.activeElement !== i) i.value = obj[key]; };
   return el('label', {}, label, i);
 }
 
@@ -109,6 +115,7 @@ function select(obj, key, label, options) { // options: [値, 表示]
   const s = el('select', {}, ...list.map(([value, textContent]) => el('option', { value, textContent })));
   s.value = obj[key];
   s.oninput = () => { obj[key] = s.value; changed(); };
+  s.sync = () => { s.value = obj[key]; };
   return el('label', {}, label, s);
 }
 
@@ -137,6 +144,10 @@ function renderRules() {
 function renderRows() {
   const names = key => [['', key === 'ranks' ? '選択してください' : 'なし'], ...cur.rules[key].filter(x => x.name).map(x => [x.name, x.name])];
   const tax = cur.rules.tax === 'in' ? '(税込・円)' : '(税抜・円)';
+  // 一覧と1人ずつの欄は同じデータを見ていて、update() の sync で表示をそろえる
+  $('list').replaceChildren(...cur.rows.map((r, i) => el('tr', {},
+    el('td', {}, el('button', { className: 'name', onclick() { $('rows').children[i].scrollIntoView({ behavior: 'smooth' }); } }), select(r, 'rank', '', names('ranks'))),
+    ...['late', 'early', 'absent'].map(k => el('td', {}, field(r, k, ''))), el('td'))));
   $('rows').replaceChildren(...cur.rows.map(r => el('section', { className: 'panel' },
     el('div', { className: 'grid' }, field(r, 'store', '店舗', false), field(r, 'name', '名前', false), select(r, 'rank', 'ランク', names('ranks')),
       field(r, 'nom', '指名技術売上' + tax), field(r, 'free', 'フリー技術売上' + tax), field(r, 'retail', '店販売上' + tax)),
@@ -158,8 +169,14 @@ function render() { renderRules(); renderRows(); update(); }
 function line(label, value, cls = '') { return el('div', { className: 'line ' + cls }, el('span', { textContent: label }), el('span', { textContent: value })); }
 function update() {
   let sum = 0, done = 0;
+  document.querySelectorAll('#list input, #list select, #rows input, #rows select').forEach(e => e.sync());
   cur.rows.forEach((r, i) => {
-    const c = Payroll.calc(cur.rules, r), box = document.querySelectorAll('#rows .result')[i];
+    const c = Payroll.calc(cur.rules, r), box = document.querySelectorAll('#rows .result')[i], tr = $('list').children[i];
+    const who = r.name || `${i + 1}人目`;
+    tr.querySelector('.name').textContent = who;
+    [...tr.querySelectorAll('select, input')].forEach((e, n) => e.ariaLabel = `${who} ${['ランク', '遅刻', '早退', '欠勤'][n]}`);
+    tr.lastChild.replaceChildren(...(c.errors.length ? [el('span', { className: 'bad', textContent: '要確認' })] : c.empty ? ['未計算'] :
+      [el('strong', { textContent: yen(c.total) }), ...(c.deduct ? [el('div', { className: 'bad', textContent: yen(-c.deduct) })] : [])]));
     if (c.errors.length) box.replaceChildren(...c.errors.map(t => el('div', { className: 'err', textContent: t })));
     else if (c.empty) box.replaceChildren(line(c.empty, ''));
     else {
