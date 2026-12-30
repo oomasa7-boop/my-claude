@@ -37,10 +37,10 @@
 const $ = id => document.getElementById(id);
 const KEY = 'payroll.v1';
 const yen = n => n.toLocaleString('ja-JP') + '円';
-const FIELDS = ['store', 'name', 'rank', 'role', 'nom', 'free', 'retail', 'roleSales', 'family', 'holiday', 'life', 'adjName', 'adj', 'absent', 'late', 'early', 'trip', 'transit'];
+const FIELDS = ['store', 'name', 'rank', 'role', 'nom', 'free', 'retail', 'roleSales', 'family', 'holidaySales', 'life', 'adjName', 'adj', 'absent', 'late', 'early', 'trip', 'transit'];
 const KEEP = ['store', 'name', 'rank', 'role', 'family', 'trip', 'transit']; // 翌月に引き継ぐ項目
 const LISTS = { ranks: ['name', 'fixed', 'comm'], nom: ['from', 'rate'], retail: ['from', 'rate'], roles: ['name', 'rate'] };
-const SINGLES = ['free', 'absent', 'late', 'transitCap'];
+const SINGLES = ['free', 'holidayRate', 'absent', 'late', 'transitCap'];
 const blank = keys => Object.fromEntries(keys.map(k => [k, '']));
 const blankRow = () => blank(FIELDS);
 const blankMonth = () => ({ rules: { tax: 'ex', ...blank(SINGLES), ...Object.fromEntries(Object.entries(LISTS).map(([k, f]) => [k, [blank(f)]])) }, rows: [blankRow()] });
@@ -63,11 +63,13 @@ function clean(src) {
   }
   return out;
 }
-try { data = clean(JSON.parse(localStorage.getItem(KEY) || '{}')); }
+try { data = clean(JSON.parse(localStorage.getItem(KEY) || JSON.stringify(window.PAYROLL_DATA || {}))); }
 catch { canSave = false; showErr('保存データを読み込めませんでした。上書きを防ぐため、この画面での入力は保存されません。'); }
 
 const now = new Date();
 let ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, cur;
+const firstMonth = Object.keys(window.PAYROLL_DATA || {}).sort()[0];
+if (firstMonth && ym < firstMonth) ym = firstMonth;
 
 function openMonth() {
   if (data[ym]) cur = data[ym];
@@ -76,6 +78,7 @@ function openMonth() {
     cur = prev ? structuredClone(data[prev]) : blankMonth();
     if (prev) cur.rows = cur.rows.map(r => ({ ...blankRow(), ...Object.fromEntries(KEEP.map(k => [k, r[k]])) }));
   }
+  if (!cur.rows.length) cur.rows.push(blankRow());
   $('month').value = ym;
   render();
 }
@@ -121,7 +124,7 @@ function renderRules() {
     list('retail', '店販歩合', band, '＋ 段を追加'),
     list('roles', '役職手当', x => [field(x, 'name', '役職', false), field(x, 'rate', '率(%)')], '＋ 役職を追加'),
     el('h2', { textContent: 'その他' }),
-    el('div', { className: 'grid' }, field(R, 'free', 'フリー技術歩合(%)'), field(R, 'absent', '欠勤1回の控除(円)'),
+    el('div', { className: 'grid' }, field(R, 'free', 'フリー技術歩合(%)'), field(R, 'holidayRate', '休日手当(%)'), field(R, 'absent', '欠勤1回の控除(円)'),
       field(R, 'late', '遅刻・早退1回の控除(円)'), field(R, 'transitCap', '交通費の上限(円)')));
 }
 
@@ -130,10 +133,10 @@ function renderRows() {
   $('rows').replaceChildren(...cur.rows.map(r => el('section', { className: 'panel' },
     el('div', { className: 'grid' }, field(r, 'store', '店舗', false), field(r, 'name', '名前', false), select(r, 'rank', 'ランク', names('ranks')),
       field(r, 'nom', '指名技術売上(円)'), field(r, 'free', 'フリー技術売上(円)'), field(r, 'retail', '店販売上(円)')),
-    el('details', { open: ['role', 'family', 'holiday', 'life', 'adj', 'absent', 'late', 'early', 'trip', 'transit'].some(k => r[k]) },
+    el('details', { open: ['role', 'family', 'holidaySales', 'life', 'adj', 'absent', 'late', 'early', 'trip', 'transit'].some(k => r[k]) },
       el('summary', { className: 'hint', textContent: '手当・控除・交通費' }),
-      el('div', { className: 'grid' }, select(r, 'role', '役職', names('roles')), field(r, 'roleSales', '役職手当の対象売上(円)'),
-        field(r, 'family', '家族手当(円)'), field(r, 'holiday', '休日手当(円)'), field(r, 'life', 'ライフカルテ手当(円)'),
+      el('div', { className: 'grid' }, select(r, 'role', '役職', names('roles')), field(r, 'roleSales', '店の技術売上(円)'),
+        field(r, 'family', '家族手当(円)'), field(r, 'holidaySales', '休日の施術技術売上(円)'), field(r, 'life', 'ライフカルテ手当(円)'),
         field(r, 'adjName', '調整給の名目', false), field(r, 'adj', '調整給(円)'),
         field(r, 'absent', '欠勤(回)'), field(r, 'late', '遅刻(回)'), field(r, 'early', '早退(回)'),
         field(r, 'trip', '旅行積立(円)'), field(r, 'transit', '交通費(円)')),
@@ -195,6 +198,15 @@ $('file').onchange = async () => {
   let next;
   try { next = clean(JSON.parse(await f.text())); if (!Object.keys(next).length) throw 0; }
   catch { alert('このファイルは読み込めませんでした。今のデータは変わっていません。'); return; }
+  if (Object.values(next).every(m => m.rows.every(r => FIELDS.every(k => !r[k])))) { // ルールだけのファイル: スタッフの入力は残す
+    const from = Object.keys(next).sort();
+    if (!confirm(`${from[0]}以降の計算ルールを置き換えますか？スタッフの入力は残ります。`)) return;
+    for (const k of Object.keys(data)) { const src = from.filter(f => f <= k).pop(); if (src) data[k].rules = structuredClone(next[src].rules); }
+    for (const k of from) data[k] ??= { rules: next[k].rules, rows: [] };
+    if (ym < from[0]) ym = from[0];
+    openMonth(); changed();
+    return;
+  }
   if (!confirm('今のデータをすべて、ファイルの内容に置き換えますか？(スタッフの入力も置き換わります)')) return;
   data = next; canSave = true;
   if (!data[ym]) ym = Object.keys(data).sort().pop();

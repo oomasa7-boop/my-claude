@@ -27,7 +27,7 @@
     <h2>3. 結果</h2>
     <div id="out" aria-live="polite"></div>
     <button class="primary" id="ai" hidden>AIに渡す文章をコピー(名前なし)</button>
-    <p class="hint">売上はCSVと比べます。ランク、手当、欠勤などはCSVに載らないため、申告の内容をそのまま使っています。「手当・控除」がある人は、別に確認してください。</p>
+    <p class="hint">売上はCSVと比べます。ランク、休日の売上、手当、欠勤などはCSVに載らないため、申告の内容をそのまま使っています。「手当・控除」がある人は、別に確認してください。</p>
   </section>
 </main>
 <script src="calc.js"></script>
@@ -112,6 +112,8 @@ function update() {
   $('csvInfo').textContent = `${ym}の${agg.used}行を集計` + (agg.otherMonth ? `(ほかの月の${agg.otherMonth}行は除外)` : '') + (map.mode === 'summary' || map.date < 0 ? '。日付で確認できないため、CSVが対象の月のものか確認してください' : '');
   if (!agg.used) return say('対象の月のデータがCSVにありません', 'err');
   const reports = Shared.fromReports($('reports').value);
+  // CSVが1つ(1店舗分)のときだけ、全員の技術売上の合計を店の技術売上とみなす
+  const storeTech = $('csv').files.length === 1 ? Object.values(agg.by).reduce((n, s) => n + s.nom + s.free, 0) : null;
   const used = new Set(), ai = [];
   const cards = reports.map((r, i) => {
     const key = Shared.nameKey(r.name), box = el('div', { className: 'result' }, el('h2', { textContent: r.name || '(名前なし)' }));
@@ -125,19 +127,20 @@ function update() {
     if (!found && (mine.nom || mine.free || mine.retail)) { bad('この名前の売上がCSVにありません。名前の書き方を確認してください'); return box; }
     const s = found || { nom: 0, free: 0, retail: 0 };
     if (Object.values(s).some(v => v < 0)) { bad('CSVの売上の合計がマイナスです'); return box; }
-    // 役職手当の対象売上は申告の値なので、金額を申告側の計算で固定する
-    const again = Payroll.calc({ ...rules, tax: 'ex' }, { ...r, role: '', roleSales: '', adj: String(mine.adj + mine.rolePay), nom: String(s.nom), free: String(s.free), retail: String(s.retail) });
+    const roleSales = r.role && storeTech !== null ? storeTech : mine.roleSales;
+    const again = Payroll.calc({ ...rules, tax: 'ex' }, { ...r, roleSales: String(roleSales), holidaySales: String(mine.holidaySales), nom: String(s.nom), free: String(s.free), retail: String(s.retail) });
     if (again.total === undefined) { bad(again.errors.join('、')); return box; }
     const said = Shared.parseNum(r.total);
-    const table = [['指名技術売上', mine.nom, s.nom, SLACK, isComm], ['フリー技術売上', mine.free, s.free, SLACK, isComm], ['店販売上', mine.retail, s.retail, SLACK, true], ['給与合計', said, again.total, SLACK, true]]
+    const table = [['指名技術売上', mine.nom, s.nom, SLACK, isComm], ['フリー技術売上', mine.free, s.free, SLACK, isComm], ['店販売上', mine.retail, s.retail, SLACK, true], ['店の技術売上', mine.roleSales, roleSales, SLACK, !!r.role && storeTech !== null], ['給与合計', said, again.total, SLACK, true]]
       .filter(x => x[4]).map(([l, a, b, slack]) => ({ l, a, b, d: (a ?? 0) - b, ng: a === null || Number.isNaN(a) || Math.abs(a - b) > slack }));
     if (said !== mine.total) bad('申告の合計が、申告の数字から計算した結果と違います');
     const ng = table.some(x => x.ng) || said !== mine.total;
     if (!ng) box.append(el('p', { textContent: '○ 一致しています' })); else if (table.some(x => x.ng)) bad('CSVと違うところがあります');
     box.append(el('div', { className: 'scroll' }, el('table', {}, el('tr', {}, ...['', '申告', 'CSVから計算', '差'].map(t => el('th', { textContent: t }))),
       ...table.map(x => el('tr', { className: x.ng ? 'bad' : '' }, ...[x.l, x.a === null || Number.isNaN(x.a) ? '読めません' : yen(x.a), yen(x.b), yen(x.d)].map(t => el('td', { textContent: t })))))));
-    const extra = mine.gross - mine.main - mine.retailPay;
-    if (extra || mine.deduct || mine.trip) box.append(el('p', { className: 'hint', textContent: `申告のまま使った手当・控除: 手当 ${yen(extra)}、勤怠控除 ${yen(mine.deduct)}、旅行積立 ${yen(mine.trip)}` }));
+    const extra = again.gross - again.main - again.retailPay;
+    if (r.role && storeTech === null) box.append(el('p', { className: 'hint', textContent: 'CSVが複数あるため、店の技術売上は申告のまま使っています。店ごとに1つずつ読み込むと照合できます' }));
+    if (extra || mine.deduct || mine.trip) box.append(el('p', { className: 'hint', textContent: `給与合計に入れた手当・控除: 手当 ${yen(extra)}、勤怠控除 ${yen(mine.deduct)}、旅行積立 ${yen(mine.trip)}` }));
     ai.push({ スタッフ: `スタッフ${i + 1}`, ランク: r.rank, 申告: { 指名技術売上: mine.nom, フリー技術売上: mine.free, 店販売上: mine.retail, 給与合計: said }, CSV集計_税抜: { 指名技術売上: s.nom, フリー技術売上: s.free, 店販売上: s.retail },
       手当合計: extra, 勤怠控除: mine.deduct, 旅行積立: mine.trip, この画面の計算結果: again.total });
     return box;

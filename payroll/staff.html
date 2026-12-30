@@ -23,6 +23,7 @@
     <p class="hint" id="taxNote"></p>
     <label data-comm>指名の技術売上<input data-k="nom" inputmode="numeric" autocomplete="off"><small>指名してくれたお客様の、カットやカラーなどの売上。なければ0</small></label>
     <label data-comm>フリーの技術売上<input data-k="free" inputmode="numeric" autocomplete="off"><small>指名なしのお客様の、カットやカラーなどの売上</small></label>
+    <label data-fixed>休日の技術売上<input data-k="holidaySales" inputmode="numeric" autocomplete="off"><small>休日に担当した、カラーなどの技術の売上。なければ空欄</small></label>
     <label>店販の売上<input data-k="retail" inputmode="numeric" autocomplete="off"><small>シャンプーなど、商品の売上</small></label>
     <div class="grid">
       <label>欠勤(回)<input data-k="absent" inputmode="numeric" autocomplete="off"></label>
@@ -32,9 +33,8 @@
     <details>
       <summary>手当や交通費がある人はこちら</summary>
       <label>役職<select data-k="role" id="role"></select></label>
-      <label>役職手当の対象売上<input data-k="roleSales" inputmode="numeric" autocomplete="off"></label>
+      <label>店の技術売上<input data-k="roleSales" inputmode="numeric" autocomplete="off"><small>役職がある人だけ。お店全体の技術売上</small></label>
       <label>家族手当<input data-k="family" inputmode="numeric" autocomplete="off"></label>
-      <label>休日手当<input data-k="holiday" inputmode="numeric" autocomplete="off"></label>
       <label>ライフカルテ手当<input data-k="life" inputmode="numeric" autocomplete="off"></label>
       <label>調整給の名目<input data-k="adjName" autocomplete="off"></label>
       <label>調整給<input data-k="adj" inputmode="numeric" autocomplete="off"></label>
@@ -77,9 +77,10 @@ function update() {
   try { localStorage.setItem(ME, JSON.stringify({ name: row.name, store: row.store, rank: row.rank })); } catch {}
   const rank = rules?.ranks.find(r => r.name === row.rank);
   document.querySelectorAll('[data-comm]').forEach(e => e.hidden = rank?.comm !== 'yes');
+  document.querySelectorAll('[data-fixed]').forEach(e => e.hidden = !rank || rank.comm === 'yes');
   answer = null; $('copy').hidden = true;
   if (!rules) return $('result').replaceChildren();
-  const isComm = rank?.comm === 'yes', mine = { ...row, month: $('month').value, ...(isComm ? {} : { nom: '', free: '' }) };
+  const isComm = rank?.comm === 'yes', mine = { ...row, month: $('month').value, ...(isComm ? { holidaySales: '' } : { nom: '', free: '' }) };
   const c = Payroll.calc(rules, mine);
   if (c.errors.length) return $('result').replaceChildren(...c.errors.map(t => el('div', { className: 'err', textContent: t })));
   if (c.empty) return $('result').replaceChildren(el('p', { className: 'hint', textContent: rank ? '指名の技術売上を入れると、ここに出ます(なければ0)' : 'ランクを選ぶと、ここに出ます' }));
@@ -89,7 +90,7 @@ function update() {
     if (c.useFixed) out.push(line('歩合より保証額のほうが高いので、保証額', yen(c.fixed)));
     else if (c.fixed) out.push(el('div', { className: 'hint', textContent: `保証額 ${yen(c.fixed)} より歩合のほうが高いので、歩合で計算しています` }));
   } else out.push(line('基本給', yen(c.fixed)));
-  for (const [l, v] of [[`店販 ${yen(c.retail)} × ${c.retailRate}%`, c.retailPay], ['役職手当', c.rolePay], ['家族手当', c.family], ['休日手当', c.holiday], ['ライフカルテ手当', c.life], ['調整給', c.adj],
+  for (const [l, v] of [[`店販 ${yen(c.retail)} × ${c.retailRate}%`, c.retailPay], ['役職手当', c.rolePay], ['家族手当', c.family], [`休日 ${yen(c.holidaySales)} × ${rules.holidayRate}%`, c.holiday], ['ライフカルテ手当', c.life], ['調整給', c.adj],
     ['欠勤・遅刻・早退', -c.deduct], ['旅行積立', -c.trip]]) if (v) out.push(line(l, yen(v)));
   if (c.transit) out.push(line('交通費(別にもらえます)', yen(c.transit)));
   if (!row.name.trim()) out.push(el('div', { className: 'err', textContent: '送るには、名前を入れてください' }));

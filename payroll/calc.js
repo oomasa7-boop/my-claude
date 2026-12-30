@@ -9,7 +9,7 @@
   // 率は0.01%単位の整数にして、小数の誤差を避ける
   const share = (amount, rate) => Math.round(amount * Math.round(rate * 100) / 10000);
 
-  // rules: { tax:'ex'|'in', ranks:[{name,fixed,comm}], nom:[{from,rate}], free, retail:[{from,rate}], roles:[{name,rate}], absent, late, transitCap }
+  // rules: { tax:'ex'|'in', ranks:[{name,fixed,comm}], nom:[{from,rate}], free, retail:[{from,rate}], roles:[{name,rate}], holidayRate, absent, late, transitCap }
   // ranks の comm が 'yes' の人は、fixed と技術歩合の高いほう。それ以外は fixed だけ
   function calc(rules, row) {
     const errors = [], notes = [];
@@ -46,17 +46,21 @@
     const freeRate = isComm ? rateOf(rules.free, 'フリー歩合の率') : 0;
     const retailRate = retail ? pick(retail, rules.retail, '店販歩合') : 0;
 
-    let rolePay = 0;
+    let rolePay = 0, roleSales = 0;
     if (row.role) {
       const role = rules.roles.find(r => r.name === row.role);
       if (!role) errors.push('役職「' + row.role + '」がルールにありません');
       else {
-        const rate = rateOf(role.rate, role.name + 'の率'), sales = num(row.roleSales, '役職手当の対象売上');
-        if (sales === null) notes.push('役職手当の対象売上が未入力のため、役職手当は0円です');
-        rolePay = share(exTax(sales || 0), rate);
+        const rate = rateOf(role.rate, role.name + 'の率'), sales = num(row.roleSales, '店の技術売上');
+        if (sales === null) notes.push('店の技術売上が未入力のため、役職手当は0円です');
+        roleSales = exTax(sales || 0);
+        rolePay = share(roleSales, rate);
       }
     }
-    const family = num(row.family, '家族手当') || 0, holiday = num(row.holiday, '休日手当') || 0;
+    const family = num(row.family, '家族手当') || 0, holidaySales = exTax(num(row.holidaySales, '休日の施術技術売上') || 0);
+    // 休日手当は固定給のランク(アシスタント)だけ。歩合のランクは技術歩合に含まれる
+    const holiday = holidaySales && !isComm ? share(holidaySales, rateOf(rules.holidayRate, '休日手当の率')) : 0;
+    if (holidaySales && isComm) notes.push('休日手当はアシスタントだけのため、計算に入れていません');
     const life = num(row.life, 'ライフカルテ手当') || 0, adj = num(row.adj, '調整給') || 0;
     const absent = num(row.absent, '欠勤') || 0, late = num(row.late, '遅刻') || 0, early = num(row.early, '早退') || 0;
     if ([absent, late, early].some(n => !Number.isInteger(n))) errors.push('欠勤・遅刻・早退は回数(整数)で入力してください');
@@ -76,7 +80,7 @@
     if (cap !== null && transitIn > cap) notes.push('交通費は上限額にしています');
     if (deduct) notes.push('勤怠控除は表の一律額です。適用してよいか労務担当に確認してください');
     return { errors, notes, isComm, useFixed, fixed, nom, free, retail, nomRate, freeRate, retailRate, nomPay, freePay, main,
-      retailPay, rolePay, family, holiday, life, adj, gross, deduct, trip, total, transit: cap === null ? transitIn : Math.min(transitIn, cap) };
+      retailPay, roleSales, rolePay, holidaySales, family, holiday, life, adj, gross, deduct, trip, total, transit: cap === null ? transitIn : Math.min(transitIn, cap) };
   }
 
   const api = { calc, parseNum };
