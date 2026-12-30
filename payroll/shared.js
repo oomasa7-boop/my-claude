@@ -3,7 +3,7 @@
   const { parseNum } = typeof module !== 'undefined' ? require('./calc.js') : root.Payroll;
   const HEAD = '【給料の申告】';
   const LABELS = { month: '月', store: '店舗', name: '名前', rank: 'ランク', role: '役職', tax: '売上の税', nom: '指名技術売上', free: 'フリー技術売上', retail: '店販売上', roleSales: '店の技術売上',
-    family: '家族手当', holidaySales: '休日の施術技術売上', life: 'ライフカルテ手当', adjName: '調整給の名目', adj: '調整給', absent: '欠勤', late: '遅刻', early: '早退', trip: '旅行積立', transit: '交通費', total: '給与合計' };
+    family: '家族手当', holidaySales: '休日の施術技術売上', life: 'ライフカルテ手当', adjName: '調整給の名目', adj: '調整給', absent: '欠勤', late: '遅刻', early: '早退', trip: '旅行積立', total: '給与合計' };
   const blankReport = () => Object.fromEntries(Object.keys(LABELS).map(k => [k, '']));
 
   const toReport = r => [HEAD, ...Object.entries(LABELS).filter(([k]) => r[k]).map(([k, l]) => `${l}: ${r[k]}`)].join('\n');
@@ -99,7 +99,7 @@
 
   // 複数店舗で働く人の行をまとめる。multi が 'yes' の行(所属店舗)に、同じ名前の行の売上・回数・手当を足す
   // 役職と店の技術売上は所属店舗のものだけを使う。戻り値は rows と同じ並びで、まとめられた側は into に所属店舗の行番号が入る
-  const SUM = ['nom', 'free', 'retail', 'holidaySales', 'family', 'life', 'adj', 'absent', 'late', 'early', 'trip', 'transit'];
+  const SUM = ['nom', 'free', 'retail', 'holidaySales', 'family', 'life', 'adj', 'absent', 'late', 'early', 'trip'];
   function combine(rows) {
     return rows.map((r, i) => {
       const group = r.name ? rows.map((x, n) => n).filter(n => nameKey(rows[n].name) === nameKey(r.name)) : [i];

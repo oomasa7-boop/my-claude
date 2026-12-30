@@ -31,7 +31,7 @@
       <label>早退(回)<input data-k="early" inputmode="numeric" autocomplete="off"></label>
     </div>
     <details>
-      <summary>手当・交通費がある人は、ここを押して入力</summary>
+      <summary>手当がある人は、ここを押して入力</summary>
       <label>役職<select data-k="role" id="role"></select></label>
       <label>店の技術売上<input data-k="roleSales" inputmode="numeric" autocomplete="off"><small>役職がある人だけ。お店全体の技術売上</small></label>
       <label>家族手当<input data-k="family" inputmode="numeric" autocomplete="off"></label>
@@ -39,7 +39,6 @@
       <label>調整給の名目<input data-k="adjName" autocomplete="off"></label>
       <label>調整給<input data-k="adj" inputmode="numeric" autocomplete="off"></label>
       <label>旅行積立<input data-k="trip" inputmode="numeric" autocomplete="off"></label>
-      <label>交通費<input data-k="transit" inputmode="numeric" autocomplete="off"></label>
     </details>
   </section>
   <section class="panel" aria-live="polite">
@@ -96,7 +95,6 @@ function update() {
   } else out.push(line('基本給', yen(c.fixed)));
   for (const [l, v] of [[`店販(税抜) ${yen(c.retail)} × ${c.retailRate}%`, c.retailPay], ['役職手当', c.rolePay], ['家族手当', c.family], [`休日(税抜) ${yen(c.holidaySales)} × ${rules.holidayRate}%`, c.holiday], ['ライフカルテ手当', c.life], ['調整給', c.adj],
     ['欠勤・遅刻・早退', -c.deduct], ['旅行積立', -c.trip]]) if (v) out.push(line(l, yen(v)));
-  if (c.transit) out.push(line('交通費(別にもらえます)', yen(c.transit)));
   if (!row.name.trim()) out.push(el('div', { className: 'err', textContent: '送るには、名前を入れてください' }));
   else { answer = Shared.toReport({ ...mine, total: String(c.total) }); $('copy').hidden = false; }
   $('result').replaceChildren(...out);

@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const { calc, parseNum } = require('./calc.js');
 
 const R = {
-  tax: 'ex', free: '10', holidayRate: '10', absent: '3000', late: '1000', transitCap: '5000',
+  tax: 'ex', free: '10', holidayRate: '10', absent: '3000', late: '1000',
   ranks: [{ name: '固定', fixed: '100000', comm: '' }, { name: '歩合', fixed: '110000', comm: 'yes' }],
   nom: [{ from: '', rate: '20' }, { from: '1000000', rate: '30' }],
   retail: [{ from: '', rate: '5' }, { from: '10000', rate: '8' }],
@@ -28,10 +28,10 @@ test('税込入力は税抜に直してから境目を判定', () => {
   assert.equal(run({ rank: '歩合', nom: '1100000' }, { tax: 'in' }).total, 300000);
   assert.equal(run({ rank: '歩合', nom: '1099990' }, { tax: 'in' }).nomRate, 20);
 });
-test('手当と控除、交通費は別枠で上限まで', () => {
+test('手当と控除', () => {
   const r = run({ rank: '固定', role: '役職', roleSales: '2000000', family: '1000', holidaySales: '20000', life: '3000', adj: '4000',
-    absent: '1', late: '1', early: '1', trip: '500', transit: '6000' });
-  assert.deepEqual([r.rolePay, r.gross, r.deduct, r.total, r.transit], [10000, 120000, 5000, 114500, 5000]);
+    absent: '1', late: '1', early: '1', trip: '500' });
+  assert.deepEqual([r.rolePay, r.gross, r.deduct, r.total], [10000, 120000, 5000, 114500]);
 });
 test('休日手当は固定のランクだけ。税込なら税抜に直す', () => {
   assert.equal(run({ rank: '固定', holidaySales: '11000' }, { tax: 'in' }).holiday, 1000);

@@ -11,7 +11,7 @@
 
   const toExTax = n => Math.round(n * 10 / 11); // 税込(10%) → 税抜
 
-  // rules: { tax:'ex'|'in', ranks:[{name,fixed,comm}], nom:[{from,rate}], free, retail:[{from,rate}], roles:[{name,rate}], holidayRate, absent, late, transitCap }
+  // rules: { tax:'ex'|'in', ranks:[{name,fixed,comm}], nom:[{from,rate}], free, retail:[{from,rate}], roles:[{name,rate}], holidayRate, absent, late }
   // ranks の comm が 'yes' の人は、fixed と技術歩合の高いほう。それ以外は fixed だけ
   function calc(rules, row) {
     const errors = [], notes = [];
@@ -68,7 +68,6 @@
     if ([absent, late, early].some(n => !Number.isInteger(n))) errors.push('欠勤・遅刻・早退は回数(整数)で入力してください');
     const deduct = (absent ? absent * must(rules.absent, '欠勤1回の控除') : 0) + (late + early ? (late + early) * must(rules.late, '遅刻・早退1回の控除') : 0);
     const trip = num(row.trip, '旅行積立') || 0;
-    const transitIn = num(row.transit, '交通費') || 0, cap = num(rules.transitCap, '交通費の上限');
 
     if (errors.length) return { errors: [...new Set(errors)], notes };
     if (isComm && nomIn === null) return { errors, notes, empty: '指名技術売上を入力すると計算します(ない月は0)' };
@@ -79,9 +78,8 @@
     const gross = Math.round(main + retailPay + rolePay + family + holiday + life + adj);
     const total = Math.round(gross - deduct - trip);
     if (total < 0) return { errors: ['控除が支給額を超えています'], notes };
-    if (cap !== null && transitIn > cap) notes.push('交通費は上限額にしています');
     return { errors, notes, isComm, useFixed, fixed, nom, free, retail, nomRate, freeRate, retailRate, nomPay, freePay, main,
-      retailPay, roleSales, rolePay, holidaySales, family, holiday, life, adj, gross, deduct, trip, total, transit: cap === null ? transitIn : Math.min(transitIn, cap) };
+      retailPay, roleSales, rolePay, holidaySales, family, holiday, life, adj, gross, deduct, trip, total };
   }
 
   const api = { calc, toExTax, parseNum };

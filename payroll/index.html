@@ -41,7 +41,7 @@
     <input type="file" id="file" accept=".json,application/json" hidden>
   </div>
   <p class="hint">入力内容はこの端末のブラウザにだけ保存されます。ほかの端末とは同期せず、ブラウザのデータを消すと失われるため、毎月バックアップを保存してください。</p>
-  <p class="hint">残業代、社会保険料、雇用保険料、税金は計算していません。交通費は給与合計に含めず、別に表示します。</p>
+  <p class="hint">残業代、社会保険料、雇用保険料、税金は計算していません。交通費は小口のため含みません。</p>
 </main>
 <footer><div><span id="count"></span><strong id="sum" aria-live="polite"></strong></div></footer>
 
@@ -51,10 +51,10 @@
 const $ = id => document.getElementById(id);
 const KEY = 'payroll.v1';
 const yen = n => n.toLocaleString('ja-JP') + '円';
-const FIELDS = ['store', 'name', 'rank', 'role', 'nom', 'free', 'retail', 'roleSales', 'family', 'holidaySales', 'life', 'adjName', 'adj', 'absent', 'late', 'early', 'trip', 'transit', 'multi', 'alias'];
-const KEEP = ['store', 'name', 'rank', 'role', 'multi', 'alias', 'family', 'trip', 'transit']; // 翌月に引き継ぐ項目
+const FIELDS = ['store', 'name', 'rank', 'role', 'nom', 'free', 'retail', 'roleSales', 'family', 'holidaySales', 'life', 'adjName', 'adj', 'absent', 'late', 'early', 'trip', 'multi', 'alias'];
+const KEEP = ['store', 'name', 'rank', 'role', 'multi', 'alias', 'family', 'trip']; // 翌月に引き継ぐ項目
 const LISTS = { ranks: ['name', 'fixed', 'comm'], nom: ['from', 'rate'], retail: ['from', 'rate'], roles: ['name', 'rate'] };
-const SINGLES = ['free', 'holidayRate', 'absent', 'late', 'transitCap'];
+const SINGLES = ['free', 'holidayRate', 'absent', 'late'];
 const blank = keys => Object.fromEntries(keys.map(k => [k, '']));
 const blankRow = () => blank(FIELDS);
 const blankMonth = () => ({ rules: { tax: 'ex', ...blank(SINGLES), ...Object.fromEntries(Object.entries(LISTS).map(([k, f]) => [k, [blank(f)]])) }, rows: [blankRow()] });
@@ -141,7 +141,7 @@ function renderRules() {
     list('roles', '役職手当', x => [field(x, 'name', '役職', false), field(x, 'rate', '率(%)')], '＋ 役職を追加'),
     el('h2', { textContent: 'その他' }),
     el('div', { className: 'grid' }, field(R, 'free', 'フリー技術歩合(%)'), field(R, 'holidayRate', '休日手当(%)'), field(R, 'absent', '欠勤1回の控除(円)'),
-      field(R, 'late', '遅刻・早退1回の控除(円)'), field(R, 'transitCap', '交通費の上限(円)')));
+      field(R, 'late', '遅刻・早退1回の控除(円)')));
 }
 
 function renderRows() {
@@ -154,13 +154,13 @@ function renderRows() {
   $('rows').replaceChildren(...cur.rows.map(r => el('section', { className: 'panel' },
     el('div', { className: 'grid' }, field(r, 'store', '店舗', false), field(r, 'name', '名前', false), select(r, 'rank', 'ランク', names('ranks')),
       field(r, 'nom', '指名技術売上' + tax), field(r, 'free', 'フリー技術売上' + tax), field(r, 'retail', '店販売上' + tax)),
-    el('details', { open: ['role', 'family', 'holidaySales', 'life', 'adj', 'absent', 'late', 'early', 'trip', 'transit', 'multi'].some(k => r[k]) },
-      el('summary', { className: 'hint', textContent: '手当・控除・交通費' }),
+    el('details', { open: ['role', 'family', 'holidaySales', 'life', 'adj', 'absent', 'late', 'early', 'trip', 'multi'].some(k => r[k]) },
+      el('summary', { className: 'hint', textContent: '手当・控除' }),
       el('div', { className: 'grid' }, select(r, 'role', '役職', names('roles')), field(r, 'roleSales', '店の技術売上' + tax),
         field(r, 'family', '家族手当(円)'), field(r, 'holidaySales', '休日の施術技術売上' + tax), field(r, 'life', 'ライフカルテ手当(円)'),
         field(r, 'adjName', '調整給の名目', false), field(r, 'adj', '調整給(円)'),
         field(r, 'absent', '欠勤(回)'), field(r, 'late', '遅刻(回)'), field(r, 'early', '早退(回)'),
-        field(r, 'trip', '旅行積立(円)'), field(r, 'transit', '交通費(円)'),
+        field(r, 'trip', '旅行積立(円)'),
         field(r, 'alias', 'サロンボードでの別名', false), select(r, 'multi', '複数店舗の売上を合算', [['', 'しない'], ['yes', 'する(ここが所属店舗)']])),
       el('button', { textContent: 'この人を削除', onclick() {
         if (!confirm(`${r.name || 'この人'}を${ym}から削除しますか？`)) return;
@@ -201,7 +201,6 @@ function update() {
       for (const [label, v] of [[`店販歩合 税抜${yen(c.retail)} × ${c.retailRate}%`, c.retailPay], ['役職手当', c.rolePay], ['家族手当', c.family], ['休日手当', c.holiday],
         ['ライフカルテ手当', c.life], [`調整給${r.adjName ? '(' + r.adjName + ')' : ''}`, c.adj], ['勤怠控除', -c.deduct], ['旅行積立控除', -c.trip]]) if (v) box.append(line(label, yen(v)));
       box.append(line('給与合計', yen(c.total), 'total'));
-      if (c.transit) box.append(line('交通費(別に支給)', yen(c.transit)));
       box.append(...c.notes.map(t => el('div', { className: 'hint', textContent: t })));
     }
   });
@@ -290,9 +289,9 @@ $('csv').onclick = () => {
   const bad = results.filter(([, c]) => c.errors.length || c.empty).length;
   if (bad && !confirm(`計算できていない人が${bad}人います。その人の金額は空欄で書き出しますか？`)) return;
   const table = [['月', '店舗', '名前', 'ランク', '指名技術売上(税抜)', 'フリー技術売上(税抜)', '店販売上(税抜)', '指名技術歩合', 'フリー技術歩合', '基本給・最低保証', '店販歩合',
-    '役職手当', '家族手当', '休日手当', 'ライフカルテ手当', '調整給', '勤怠控除', '旅行積立控除', '給与合計', '交通費(別)'],
+    '役職手当', '家族手当', '休日手当', 'ライフカルテ手当', '調整給', '勤怠控除', '旅行積立控除', '給与合計'],
     ...results.map(([r, c]) => [ym, r.store, r.name, r.rank, ...(c.total === undefined ? [] : [c.nom, c.free, c.retail, c.useFixed ? 0 : c.nomPay, c.useFixed ? 0 : c.freePay,
-      c.useFixed ? c.main : 0, c.retailPay, c.rolePay, c.family, c.holiday, c.life, c.adj, c.deduct, c.trip, c.total, c.transit])])];
+      c.useFixed ? c.main : 0, c.retailPay, c.rolePay, c.family, c.holiday, c.life, c.adj, c.deduct, c.trip, c.total])])];
   const cell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
   download(`給料_${ym}.csv`, '\ufeff' + table.map(r => r.map(cell).join(',')).join('\r\n'), 'text/csv');
 };
