@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>歩合給の計算</title>
+<style>
+  :root { color-scheme:light dark; --bg:#f6f5f2; --panel:#fff; --text:#222; --sub:#666; --line:#d8d5ce; --accent:#a8482a; --err:#b3261e; }
+  @media (prefers-color-scheme:dark) { :root { --bg:#1f1e1c; --panel:#2b2a27; --text:#eee; --sub:#aaa; --line:#48463f; --accent:#e58a6a; --err:#ff9a90; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; }
+  main { max-width:760px; margin:auto; padding:16px 16px 110px; }
+  h1 { font-size:20px; margin:0; }
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  summary { cursor:pointer; padding:4px 0; }
+  .panel > summary { font-weight:600; }
+  label { display:block; font-size:13px; color:var(--sub); }
+  input, select, button { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:9px 10px; min-height:44px; }
+  label input, label select { width:100%; display:block; font-size:16px; }
+  @media (max-width:560px) { label.wide { grid-column:1/-1; } }
+  button { cursor:pointer; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin:10px 0; align-items:end; }
+  .row { display:flex; gap:8px; align-items:end; margin:8px 0; }
+  .row label { flex:1; min-width:0; }
+  .hint { font-size:13px; color:var(--sub); margin:6px 0; }
+  .err { color:var(--err); font-size:14px; }
+  .result { border-top:1px solid var(--line); margin-top:12px; padding-top:10px; }
+  .line { display:flex; justify-content:space-between; gap:12px; font-size:14px; color:var(--sub); font-variant-numeric:tabular-nums; }
+  .line.total { color:var(--text); font-size:18px; font-weight:700; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0; }
+  footer { position:fixed; inset:auto 0 0; background:var(--panel); border-top:1px solid var(--line); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  footer div { max-width:728px; margin:auto; display:flex; justify-content:space-between; align-items:baseline; }
+  footer strong { font-size:22px; font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>歩合給の計算</h1><label>対象の月<input type="month" id="month"></label></header>
+  <p id="storeErr" class="err" role="alert" hidden></p>
+
+  <details class="panel" id="settings">
+    <summary>計算ルール(この月)</summary>
+    <div class="grid">
+      <label class="wide">入力する売上<select id="tax"><option value="in">税込(10%を除いて計算)</option><option value="ex">税抜</option></select></label>
+      <label class="wide">率の当て方<select id="method"><option value="whole">売上全体に、届いた段の率</option><option value="slice">超えた分だけ、次の段の率</option></select></label>
+      <label>保障時給(円)<input id="guarantee" inputmode="decimal" autocomplete="off"></label>
+    </div>
+    <p class="hint">保障時給は、歩合が少ない月でも1時間あたりで保障する額です。地域の最低賃金以上にしてください。</p>
+    <div id="tiers"></div>
+    <button id="addTier">＋ 段を追加</button>
+    <p class="hint">段の境目は税抜の売上です。変更はこの月だけに反映され、新しい月には直前の月のルールが引き継がれます。</p>
+  </details>
+
+  <div id="rows"></div>
+  <div class="actions">
+    <button id="addRow">＋ スタッフを追加</button>
+    <button id="csv">CSVに書き出す</button>
+    <button id="backup">バックアップを保存</button>
+    <button id="restore">バックアップから戻す</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </div>
+  <p class="hint">入力内容はこの端末のブラウザにだけ保存されます。ほかの端末とは同期せず、ブラウザのデータを消すと失われるため、毎月バックアップを保存してください。</p>
+  <p class="hint">この画面で出るのは歩合給の額面です。固定給、ほかの手当、社会保険料、税金は含みません。割増は法定の最低率(残業25%、月60時間超50%、深夜25%、法定休日35%)です。支給の前に社労士などへ確認してください。</p>
+</main>
+<footer><div><span id="count"></span><strong id="sum" aria-live="polite"></strong></div></footer>
+
+<script src="calc.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'payroll.v1';
+const yen = n => n.toLocaleString('ja-JP') + '円';
+const blankRow = () => ({ name: '', rate: '', sales: '', hours: '', ot: '', night: '', holiday: '' });
+const blankMonth = () => ({ tax: 'in', method: 'whole', guarantee: '', tiers: [{ from: '', rate: '' }], rows: [blankRow()] });
+
+let data = {}, canSave = true; // { '2026-12': 月のデータ }
+function showErr(t) { $('storeErr').textContent = t; $('storeErr').hidden = !t; }
+
+// 形の合うものだけを取り込む(壊れたファイルで画面を壊さない)
+function clean(src) {
+  if (!src || typeof src !== 'object' || Array.isArray(src)) throw new Error('形式が違います');
+  const str = v => typeof v === 'string' ? v : '';
+  const out = {};
+  for (const [k, m] of Object.entries(src)) {
+    if (!/^\d{4}-\d{2}$/.test(k) || !m || !Array.isArray(m.tiers) || !m.tiers.length || !Array.isArray(m.rows)) throw new Error('形式が違います');
+    out[k] = {
+      tax: m.tax === 'ex' ? 'ex' : 'in', method: m.method === 'slice' ? 'slice' : 'whole', guarantee: str(m.guarantee),
+      tiers: m.tiers.map(t => ({ from: str(t?.from), rate: str(t?.rate) })),
+      rows: m.rows.map(r => Object.fromEntries(Object.keys(blankRow()).map(f => [f, str(r?.[f])])))
+    };
+  }
+  return out;
+}
+try { data = clean(JSON.parse(localStorage.getItem(KEY) || '{}')); }
+catch { canSave = false; showErr('保存データを読み込めませんでした。上書きを防ぐため、この画面での入力は保存されません。'); }
+
+const now = new Date();
+let ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, cur;
+
+function openMonth() {
+  if (data[ym]) cur = data[ym];
+  else {
+    const prev = Object.keys(data).filter(k => k < ym).sort().pop();
+    cur = prev ? structuredClone(data[prev]) : blankMonth();
+    if (prev) cur.rows = cur.rows.map(r => ({ ...blankRow(), name: r.name, rate: r.rate }));
+  }
+  $('month').value = ym;
+  render();
+}
+function changed() {
+  data[ym] = cur;
+  if (canSave) {
+    try { localStorage.setItem(KEY, JSON.stringify(data)); showErr(''); }
+    catch { showErr('この端末に保存できませんでした。画面を閉じる前にバックアップを保存してください。'); }
+  }
+  update();
+}
+
+function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+function field(obj, key, label, numeric = true) {
+  const i = el('input', { value: obj[key], autocomplete: 'off', inputMode: numeric ? 'decimal' : 'text' });
+  i.oninput = () => { obj[key] = i.value; changed(); };
+  return el('label', {}, label, i);
+}
+
+function render() {
+  for (const k of ['tax', 'method', 'guarantee']) $(k).value = cur[k];
+  $('tiers').replaceChildren(...cur.tiers.map((t, i) => {
+    const row = el('div', { className: 'row' });
+    if (i) row.append(field(t, 'from', '売上がこの額以上(円)'));
+    row.append(field(t, 'rate', i ? '歩合率(%)' : '基本の歩合率(%)'));
+    if (i) row.append(el('button', { textContent: '削除', onclick() { cur.tiers.splice(i, 1); render(); changed(); } }));
+    return row;
+  }));
+  $('rows').replaceChildren(...cur.rows.map(r => {
+    const more = el('details', { open: !!(r.rate || r.ot || r.night || r.holiday) },
+      el('summary', { className: 'hint', textContent: '残業・深夜・休日、個別の歩合率' }),
+      el('div', { className: 'grid' }, field(r, 'ot', 'うち残業(時間)'), field(r, 'night', 'うち深夜 22〜5時(時間)'),
+        field(r, 'holiday', 'うち法定休日(時間)'), field(r, 'rate', '個別の歩合率(%)')),
+      el('p', { className: 'hint', textContent: '残業は1日8時間・週40時間を超えた時間です(法定休日は除く)。30分は0.5と入力します。個別の歩合率を入れると、歩合表の代わりに使います。' }),
+      el('button', { textContent: 'この人を削除', onclick() {
+        if (!confirm(`${r.name || 'この人'}を${ym}から削除しますか？`)) return;
+        cur.rows.splice(cur.rows.indexOf(r), 1); render(); changed();
+      } }));
+    return el('section', { className: 'panel' },
+      el('div', { className: 'grid' }, field(r, 'name', '名前', false), field(r, 'sales', '個人売上(円)'), field(r, 'hours', '総労働時間')),
+      more, el('div', { className: 'result' }));
+  }));
+  update();
+}
+
+function line(label, value, cls = '') { return el('div', { className: 'line ' + cls }, el('span', { textContent: label }), el('span', { textContent: value })); }
+function update() {
+  let sum = 0, done = 0;
+  cur.rows.forEach((r, i) => {
+    const c = Payroll.calc(cur, r), box = document.querySelectorAll('#rows .result')[i];
+    if (c.errors.length) box.replaceChildren(...c.errors.map(t => el('div', { className: 'err', textContent: t })));
+    else if (c.empty) box.replaceChildren(line('売上を入力すると計算します', ''));
+    else {
+      sum += c.total; done++;
+      box.replaceChildren(line('計算に使う売上(税抜)', yen(c.base)), line('歩合給', yen(c.comm)));
+      if (c.topUp) box.append(line('保障給との差額', yen(c.topUp)));
+      if (c.premium) box.append(line('割増(残業・深夜・休日)', yen(c.premium)));
+      box.append(line('額面', yen(c.total), 'total'), ...c.notes.map(t => el('div', { className: 'hint', textContent: t })));
+    }
+  });
+  $('count').textContent = `額面の合計(${done}/${cur.rows.length}人)`;
+  $('sum').textContent = yen(sum);
+}
+
+for (const k of ['tax', 'method', 'guarantee']) $(k).oninput = () => { cur[k] = $(k).value; changed(); };
+$('month').onchange = () => { if (/^\d{4}-\d{2}$/.test($('month').value)) { ym = $('month').value; openMonth(); } else $('month').value = ym; };
+$('addTier').onclick = () => { cur.tiers.push({ from: '', rate: '' }); render(); changed(); };
+$('addRow').onclick = () => { cur.rows.push(blankRow()); render(); changed(); };
+
+function download(name, text, type) {
+  const a = el('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+$('csv').onclick = () => {
+  const results = cur.rows.map(r => [r, Payroll.calc(cur, r)]);
+  const bad = results.filter(([, c]) => c.errors.length || c.empty).length;
+  if (bad && !confirm(`計算できていない人が${bad}人います。その人の金額は空欄で書き出しますか？`)) return;
+  const n = v => Payroll.parseNum(v) || '';
+  const table = [['月', '名前', '売上(税抜)', '総労働時間', '残業', '深夜', '法定休日', '歩合給', '保障給との差額', '割増', '額面'],
+    ...results.map(([r, c]) => [ym, r.name, c.base, n(r.hours), n(r.ot), n(r.night), n(r.holiday), c.comm, c.topUp, c.premium, c.total])];
+  const cell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  download(`給料_${ym}.csv`, '\ufeff' + table.map(r => r.map(cell).join(',')).join('\r\n'), 'text/csv');
+};
+$('backup').onclick = () => download(`給料バックアップ_${ym}.json`, JSON.stringify({ ...data, [ym]: cur }), 'application/json');
+$('restore').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const f = $('file').files[0]; $('file').value = '';
+  if (!f) return;
+  let next;
+  try { next = clean(JSON.parse(await f.text())); if (!Object.keys(next).length) throw 0; }
+  catch { alert('このファイルは読み込めませんでした。今のデータは変わっていません。'); return; }
+  if (!confirm('今のデータをすべて、バックアップの内容に置き換えますか？')) return;
+  data = next; canSave = true;
+  if (!data[ym]) ym = Object.keys(data).sort().pop();
+  openMonth(); changed();
+};
+
+openMonth();
+if (cur.tiers.every(t => !t.rate)) $('settings').open = true;
+</script>
+</body>
+</html>
