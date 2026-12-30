@@ -21,6 +21,8 @@
   <section class="panel">
     <h2>2. 今月の数字</h2>
     <p class="hint" id="taxNote"></p>
+    <label class="choice"><input type="checkbox" id="two">2つの店舗で働いている</label>
+    <h2 id="firstStore">1店舗目(所属している店舗)</h2>
     <div data-comm>
       <h2>「総売上」の内訳を写す</h2>
       <label>① 総売上の 技術<input data-k="allTech" inputmode="numeric" autocomplete="off"></label>
@@ -32,6 +34,19 @@
     </div>
     <label data-fixed>休日の技術売上<input data-k="holidaySales" inputmode="numeric" autocomplete="off"><small>サロンボードの「自分の名前 休日30%」の行の、技術とオプションを足した金額。なければ空欄</small></label>
     <label><span id="retailName"></span><input data-k="retail" inputmode="numeric" autocomplete="off"><small>サロンボードの総売上の「店販」の金額</small></label>
+    <div id="second">
+      <h2>2店舗目(もう1つの店舗)</h2>
+      <div data-comm>
+        <label>① 総売上の 技術<input data-k="allTech2" inputmode="numeric" autocomplete="off"></label>
+        <label>② 総売上の オプション<input data-k="allOpt2" inputmode="numeric" autocomplete="off"></label>
+        <label>③ 指名売上の 技術<input data-k="nomTech2" inputmode="numeric" autocomplete="off"></label>
+        <label>④ 指名売上の オプション<input data-k="nomOpt2" inputmode="numeric" autocomplete="off"></label>
+      </div>
+      <div data-fixed>
+        <label>休日の技術売上<input data-k="holidaySales2" inputmode="numeric" autocomplete="off"></label>
+      </div>
+        <label><span id="retailName2"></span><input data-k="retail2" inputmode="numeric" autocomplete="off"></label>
+    </div>
     <div class="grid">
       <label>欠勤(回)<input data-k="absent" inputmode="numeric" autocomplete="off"></label>
       <label>遅刻(回)<input data-k="late" inputmode="numeric" autocomplete="off"></label>
@@ -41,8 +56,8 @@
       <summary>手当がある人は、ここを押して入力</summary>
       <label>役職<select data-k="role" id="role"></select></label>
       <div id="roleBox">
-      <label>「店舗全体」の総売上の 技術<input data-k="storeTech" inputmode="numeric" autocomplete="off"></label>
-      <label>「店舗全体」の総売上の オプション<input data-k="storeOpt" inputmode="numeric" autocomplete="off"></label>
+      <label>所属店舗の「店舗全体」の 技術<input data-k="storeTech" inputmode="numeric" autocomplete="off"></label>
+      <label>所属店舗の「店舗全体」の オプション<input data-k="storeOpt" inputmode="numeric" autocomplete="off"></label>
       </div>
       <label>家族手当<input data-k="family" inputmode="numeric" autocomplete="off"></label>
       <label>ライフカルテ手当<input data-k="life" inputmode="numeric" autocomplete="off"></label>
@@ -63,9 +78,9 @@
 <script src="ui.js"></script>
 <script>
 const ME = 'payroll.me', row = Shared.blankReport();
-try { const me = JSON.parse(localStorage.getItem(ME) || '{}'); for (const k of ['name', 'store', 'rank']) if (typeof me[k] === 'string') row[k] = me[k]; } catch {}
+try { const me = JSON.parse(localStorage.getItem(ME) || '{}'); for (const k of ['name', 'store', 'rank']) if (typeof me[k] === 'string') row[k] = me[k]; $('two').checked = me.two === true; } catch {}
 $('month').value = defaultMonth();
-const COPIED = ['allTech', 'allOpt', 'nomTech', 'nomOpt', 'storeTech', 'storeOpt']; // サロンボードから写す数字
+const COPIED = ['allTech', 'allOpt', 'nomTech', 'nomOpt', 'storeTech', 'storeOpt', 'allTech2', 'allOpt2', 'nomTech2', 'nomOpt2', 'retail2', 'holidaySales2']; // サロンボードから写す数字
 for (const k of COPIED) row[k] = '';
 let rules, answer;
 
@@ -85,7 +100,7 @@ function setup() {
   update();
 }
 function update() {
-  try { localStorage.setItem(ME, JSON.stringify({ name: row.name, store: row.store, rank: row.rank })); } catch {}
+  try { localStorage.setItem(ME, JSON.stringify({ name: row.name, store: row.store, rank: row.rank, two: $('two').checked })); } catch {}
   const rank = rules?.ranks.find(r => r.name === row.rank);
   document.querySelectorAll('[data-comm]').forEach(e => e.hidden = rank?.comm !== 'yes');
   document.querySelectorAll('[data-fixed]').forEach(e => e.hidden = !rank || rank.comm === 'yes');
@@ -96,19 +111,31 @@ function update() {
   answer = null; $('copy').hidden = true;
   if (!rules) return $('result').replaceChildren();
   const isComm = rank?.comm === 'yes', say = (cls, t) => $('result').replaceChildren(el('p', { className: cls, textContent: t }));
-  $('retailName').textContent = isComm ? '⑤ 総売上の 店販' : '店販の売上';
+  const two = $('two').checked;
+  $('retailName').textContent = $('retailName2').textContent = isComm ? '⑤ 総売上の 店販' : '店販の売上';
+  $('second').hidden = $('firstStore').hidden = !two;
   $('roleBox').hidden = !row.role;
-  const got = isComm ? Shared.fromCopied(row) : { nom: '', free: '' };
-  if (got.error) return say('err', got.error);
-  if (got.missing) return say('hint', '①と③を入れると、ここに給料が出ます(なければ0)');
+  // 店舗ごとに写し間違いを確かめてから、2店舗分を足す
+  const parts = [row, ...(two ? [{ allTech: row.allTech2, allOpt: row.allOpt2, nomTech: row.nomTech2, nomOpt: row.nomOpt2 }] : [])].map(x => isComm ? Shared.fromCopied(x) : { nom: 0, free: 0 });
+  for (const [i, x] of parts.entries()) {
+    const at = two ? `${i + 1}店舗目: ` : '';
+    if (x.error) return say('err', at + x.error);
+    if (x.missing) return say('hint', at + '①と③を入れると、ここに給料が出ます(なければ0)');
+  }
+  const add = k => {
+    if (!two) return row[k];
+    const vals = [row[k], row[k + '2']].filter(Boolean), nums = vals.map(Shared.parseNum), bad = nums.findIndex(Number.isNaN);
+    return bad >= 0 ? vals[bad] : vals.length ? String(nums.reduce((a, b) => a + b, 0)) : ''; // 読めない入力は、そのまま計算側でエラーにする
+  };
   const store = [row.storeTech, row.storeOpt].map(Shared.parseNum);
   if (row.role && store.some(Number.isNaN)) return say('err', '「店舗全体」の売上は0以上の数字で入力してください');
   if (row.role && store[0] === null) return say('hint', '役職手当の計算に、「店舗全体」の技術の金額が必要です');
-  const mine = { ...row, nom: String(got.nom), free: String(got.free), roleSales: row.role ? String(store[0] + (store[1] || 0)) : '', month: $('month').value, tax: rules.tax === 'in' ? '税込' : '税抜', ...(isComm ? { holidaySales: '' } : {}) };
+  const mine = { ...row, nom: isComm ? String(parts.reduce((n, x) => n + x.nom, 0)) : '', free: isComm ? String(parts.reduce((n, x) => n + x.free, 0)) : '', retail: add('retail'), holidaySales: add('holidaySales'), roleSales: row.role ? String(store[0] + (store[1] || 0)) : '', month: $('month').value, tax: rules.tax === 'in' ? '税込' : '税抜', ...(isComm ? { holidaySales: '' } : {}) };
   const c = Payroll.calc(rules, mine);
   if (c.errors.length) return $('result').replaceChildren(...c.errors.map(t => el('div', { className: 'err', textContent: t })));
   if (c.empty) return $('result').replaceChildren(el('p', { className: 'hint', textContent: 'ランクを選ぶと、ここに出ます' }));
   const out = [el('div', { className: 'answer', textContent: yen(c.total) })];
+  if (two) out.push(el('div', { className: 'hint', textContent: '2店舗の売上を合計して計算しています' }));
   if (c.isComm) {
     out.push(line(`指名(税抜) ${yen(c.nom)} × ${c.nomRate}%`, yen(c.nomPay)), line(`フリー(税抜) ${yen(c.free)} × ${c.freeRate}%`, yen(c.freePay)));
     if (c.useFixed) out.push(line('歩合より保証額のほうが高いので、保証額', yen(c.fixed)));
@@ -120,10 +147,11 @@ function update() {
   else { answer = Shared.toReport({ ...mine, total: String(c.total) }); $('copy').hidden = false; }
   $('result').replaceChildren(...out);
 }
-for (const k of ['holidaySales', 'retail']) document.querySelector(`[data-k=${k}]`).after(el('small', { className: 'extax' }));
+for (const k of ['holidaySales', 'retail', 'holidaySales2', 'retail2']) document.querySelector(`[data-k=${k}]`).after(el('small', { className: 'extax' }));
 document.querySelectorAll('.extax').forEach(e => e.dataset.for = e.previousElementSibling.dataset.k);
 document.querySelectorAll('[data-k]').forEach(i => { if (i.id !== 'role') i.value = row[i.dataset.k]; i.addEventListener('input', () => { row[i.dataset.k] = i.value; update(); }); });
 $('month').onchange = setup;
+$('two').onchange = update;
 $('copy').onclick = () => copy(answer, $('copy'));
 setup();
 </script>
