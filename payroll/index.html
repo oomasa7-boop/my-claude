@@ -20,7 +20,7 @@
   </details>
 
   <section class="panel">
-    <label>店舗名<input id="salonStore" list="stores" autocomplete="off" placeholder="例: 立川"></label><datalist id="stores"></datalist>
+    <label>店舗名<input id="salonStore" list="stores" autocomplete="off" placeholder="例: 本店"></label><datalist id="stores"></datalist>
     <p></p>
     <button id="salon" class="primary">サロンボードのCSVから売上を入れる</button>
     <input type="file" id="salonFile" accept=".csv,text/csv" hidden>
@@ -59,6 +59,7 @@ const blank = keys => Object.fromEntries(keys.map(k => [k, '']));
 const blankRow = () => blank(FIELDS);
 const blankMonth = () => ({ rules: { tax: 'ex', ...blank(SINGLES), ...Object.fromEntries(Object.entries(LISTS).map(([k, f]) => [k, [blank(f)]])) }, rows: [blankRow()] });
 
+const START = window.PAYROLL_DATA || window.PAYROLL_LINK || {};
 let data = {}, canSave = true; // { '2026-12': 月のデータ }
 function showErr(t) { $('storeErr').textContent = t; $('storeErr').hidden = !t; }
 
@@ -77,12 +78,12 @@ function clean(src) {
   }
   return out;
 }
-try { data = clean(JSON.parse(localStorage.getItem(KEY) || JSON.stringify(window.PAYROLL_DATA || {}))); }
+try { data = clean(JSON.parse(localStorage.getItem(KEY) || JSON.stringify(START))); }
 catch { canSave = false; showErr('保存データを読み込めませんでした。上書きを防ぐため、この画面での入力は保存されません。'); }
 
 const now = new Date();
 let ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, cur;
-const firstMonth = Object.keys(window.PAYROLL_DATA || {}).sort()[0];
+const firstMonth = Object.keys(START).sort()[0];
 if (firstMonth && ym < firstMonth) ym = firstMonth;
 
 function openMonth() {
@@ -320,6 +321,7 @@ $('file').onchange = async () => {
   openMonth(); changed();
 };
 
+navigator.storage?.persist?.().catch(() => {}); // ブラウザが保存データを自動で消しにくくする
 openMonth();
 if (cur.rules.ranks.every(r => !r.name)) $('settings').open = true;
 </script>

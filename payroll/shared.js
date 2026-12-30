@@ -144,6 +144,27 @@
     return { by, errors, used, otherMonth };
   }
 
-  const api = { HEAD, LABELS, blankReport, toReport, fromReports, rulesFor, decode, parseCsv, findHeader, guessCol, guessKind, guessShimei, aggregate, fromSalonBoard, combine, isNamed, SB_FREE, monthOf, nameKey, parseNum };
-  if (typeof module !== 'undefined') module.exports = api; else root.Shared = api;
+  // 専用リンク: ルールを URL の # の後ろに付けて渡す(# の後ろは、ページを開くときにサーバーへ送られない)
+  const toLink = months => '#rules=' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(Object.fromEntries(Object.entries(months).map(([k, m]) => [k, m.rules])))))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  function fromLink(hash) { // 読めなければ null
+    const m = String(hash).match(/^#rules=([\w-]+)$/);
+    if (!m) return null;
+    try {
+      const o = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+      const ok = Object.entries(o).every(([k, r]) => /^\d{4}-\d{2}$/.test(k) && ['ranks', 'nom', 'retail', 'roles'].every(l => Array.isArray(r?.[l]) && r[l].length));
+      return ok && Object.keys(o).length ? Object.fromEntries(Object.entries(o).map(([k, rules]) => [k, { rules, rows: [] }])) : null;
+    } catch { return null; }
+  }
+
+  const api = { toLink, fromLink, HEAD, LABELS, blankReport, toReport, fromReports, rulesFor, decode, parseCsv, findHeader, guessCol, guessKind, guessShimei, aggregate, fromSalonBoard, combine, isNamed, SB_FREE, monthOf, nameKey, parseNum };
+  if (typeof module !== 'undefined') module.exports = api;
+  else {
+    root.Shared = api;
+    // 専用リンクで一度開けば、その端末ではルールを覚えておく
+    const KEY = 'payroll.rules', linked = fromLink(location.hash);
+    try {
+      if (linked) localStorage.setItem(KEY, toLink(linked));
+      root.PAYROLL_LINK = linked || fromLink(localStorage.getItem(KEY));
+    } catch { root.PAYROLL_LINK = linked; }
+  }
 })(this);

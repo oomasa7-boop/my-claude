@@ -59,6 +59,12 @@ test('複数店舗の人は所属店舗の行に合算し、ほかの同名の�
   assert.deepEqual([r[2].row.nom, r[3].row.nom], ['1', '2']);
   assert.equal(X.combine([{ name: 'A', nom: 'x' }, { name: 'A', nom: '1', multi: 'yes' }])[1].row.nom, 'x');
 });
+test('専用リンクのルールは元に戻せる。スタッフの行は入れない。壊れたリンクは無視', () => {
+  const rules = { tax: 'in', free: '1', ranks: [{ name: '見本〜?>', fixed: '5', comm: '' }], nom: [{ from: '', rate: '1' }], retail: [{ from: '', rate: '1' }], roles: [{ name: '', rate: '' }] };
+  const link = X.toLink({ '2030-01': { rules, rows: [{ name: '秘密' }] } });
+  assert.deepEqual(X.fromLink(link), { '2030-01': { rules, rows: [] } });
+  for (const bad of ['', '#rules=', '#rules=abc', link.slice(0, -9), '#rules=e30', null]) assert.equal(X.fromLink(bad), null);
+});
 test('スタッフ別の集計CSV', () => {
   const head = ['スタッフ名', '指名技術売上', 'フリー技術売上', '店販売上'];
   assert.deepEqual(['staff', 'nom', 'free', 'retail'].map(k => X.guessCol(head, k)), [0, 1, 2, 3]);
