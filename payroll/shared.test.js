@@ -20,7 +20,7 @@ const map = { mode: 'detail', tax: 'in', staff: 0, date: 1, amount: 2, kind: 3, 
 test('明細を、月・指名・フリー・店販に分けて税抜で集計。返金は引く', () => {
   const r = X.aggregate([['見本 A', '2030/1/5', '11,000', '施術', '有'], ['見本　A', '20300106', '-1,100', '施術', '有'], ['見本A', '2030-01-07', '5500', '施術', '無'],
     ['見本A', '2030年1月8日', '2200', '店販', '有'], ['見本A', '2030/1/9', '99', '入金', ''], ['見本A', '2030/02/01', '11000', '施術', '有']], map, '2030-01');
-  assert.deepEqual(r.by, { 見本A: { name: '見本 A', nom: 9000, free: 5000, retail: 2000 } });
+  assert.deepEqual(r.by, { 見本a: { name: '見本 A', nom: 9000, free: 5000, retail: 2000 } });
   assert.deepEqual([r.errors, r.used, r.otherMonth], [[], 5, 1]);
 });
 test('指名料とオプションは技術売上に入る', () => {
@@ -29,9 +29,19 @@ test('指名料とオプションは技術売上に入る', () => {
 test('読めない行は黙って飛ばさずエラーにする', () => {
   assert.equal(X.aggregate([['A', '2030/1/1', 'abc', '施術', '有'], ['A', '', '1', '施術', '有'], ['', '2030/1/1', '1', '施術', '有']], map, '2030-01').errors.length, 3);
 });
+test('サロンボードのCSV: オプションは技術に含め、フリーは総売上から指名を引く', () => {
+  const head = 'スタイリスト名,総売上,総売上_内訳_技術,総売上_内訳_店販,総売上_内訳_オプション,客単価,指名売上,指名売上_内訳_技術,指名売上_内訳_店販,指名売上_内訳_オプション';
+  const text = head + '\rMIHON A ,1600,1000,500,100,9,900,700,150,50\rフリー,30,20,10,0,9,0,0,0,0\r';
+  const r = X.fromSalonBoard(X.parseCsv(text + '店舗全体,1630,1020,510,100,9,900,700,150,50\r'));
+  assert.deepEqual(r, { staff: [{ name: 'MIHON A', nom: 750, free: 350, retail: 500 }, { name: 'フリー', nom: 0, free: 20, retail: 10 }], storeTech: 1120 });
+  assert.throws(() => X.fromSalonBoard(X.parseCsv(text)), /途中で切れて/);
+  assert.throws(() => X.fromSalonBoard(X.parseCsv(text + '店舗全体,1,1,1,1,9,1,1,1,1')), /合いません/);
+  assert.equal(X.fromSalonBoard([['会計日', '金額']]), null);
+  assert.equal(X.nameKey('Mihon Ａ '), X.nameKey('MIHON A'));
+});
 test('スタッフ別の集計CSV', () => {
   const head = ['スタッフ名', '指名技術売上', 'フリー技術売上', '店販売上'];
   assert.deepEqual(['staff', 'nom', 'free', 'retail'].map(k => X.guessCol(head, k)), [0, 1, 2, 3]);
   const r = X.aggregate([['A', '100', '20', '3']], { mode: 'summary', tax: 'ex', date: -1, staff: 0, nom: 1, free: 2, retail: 3 }, '2030-01');
-  assert.deepEqual(r.by.A, { name: 'A', nom: 100, free: 20, retail: 3 });
+  assert.deepEqual(r.by.a, { name: 'A', nom: 100, free: 20, retail: 3 });
 });

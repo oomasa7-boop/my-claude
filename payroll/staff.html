@@ -21,10 +21,10 @@
   <section class="panel">
     <h2>2. 今月の数字</h2>
     <p class="hint" id="taxNote"></p>
-    <label data-comm>指名の技術売上<input data-k="nom" inputmode="numeric" autocomplete="off"><small>指名してくれたお客様の、カットやカラーなどの売上。指名料とオプションも入れます。なければ0</small></label>
-    <label data-comm>フリーの技術売上<input data-k="free" inputmode="numeric" autocomplete="off"><small>指名なしのお客様の、カットやカラーなどの売上。オプションも入れます</small></label>
+    <label data-comm>指名の技術売上<input data-k="nom" inputmode="numeric" autocomplete="off"><small>指名してくれたお客様の、サロンボードの指名売上の「技術」と「オプション」を足した金額。なければ0</small></label>
+    <label data-comm>フリーの技術売上<input data-k="free" inputmode="numeric" autocomplete="off"><small>サロンボードの総売上の「技術」と「オプション」を足して、上の指名の分を引いた金額</small></label>
     <label data-fixed>休日の技術売上<input data-k="holidaySales" inputmode="numeric" autocomplete="off"><small>休日に担当した、カラーなどの技術の売上。なければ空欄</small></label>
-    <label>店販の売上<input data-k="retail" inputmode="numeric" autocomplete="off"><small>シャンプーなど、商品の売上</small></label>
+    <label>店販の売上<input data-k="retail" inputmode="numeric" autocomplete="off"><small>サロンボードの総売上の「店販」の金額</small></label>
     <div class="grid">
       <label>欠勤(回)<input data-k="absent" inputmode="numeric" autocomplete="off"></label>
       <label>遅刻(回)<input data-k="late" inputmode="numeric" autocomplete="off"></label>
@@ -70,7 +70,7 @@ function setup() {
   $('role').replaceChildren(el('option', { value: '', textContent: 'なし' }), ...(rules?.roles || []).filter(r => r.name).map(r => el('option', { value: r.name, textContent: r.name })));
   $('role').value = row.role;
   if ($('role').selectedIndex < 0) $('role').value = row.role = '';
-  $('taxNote').textContent = rules?.tax === 'in' ? 'HPB(サロンボード)の税込の金額を、そのまま入れてください。税抜には自動で直します。' : '売上は、消費税を抜いた金額を入れてください。';
+  $('taxNote').textContent = rules?.tax === 'in' ? 'サロンボードの「売上集計」(担当スタイリスト別)を見て、税込の金額をそのまま入れてください。税抜には自動で直します。' : '売上は、消費税を抜いた金額を入れてください。';
   update();
 }
 function update() {

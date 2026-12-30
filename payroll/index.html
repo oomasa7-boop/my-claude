@@ -19,6 +19,11 @@
     <div id="rules"></div>
   </details>
 
+  <section class="panel">
+    <button id="salon" class="primary">サロンボードのCSVから売上を入れる</button>
+    <input type="file" id="salonFile" accept=".csv,text/csv" hidden>
+    <p class="hint" id="salonInfo">サロンボードの「売上集計」で、期間を1か月分、集計方法を「担当スタイリスト別」にしてダウンロードしたCSVを使います。1店舗分を選ぶと、全員の売上が入ります。名前で照らし合わせ、いない人は追加します。</p>
+  </section>
   <div id="rows"></div>
   <div class="actions">
     <button id="addRow">＋ スタッフを追加</button>
@@ -33,6 +38,7 @@
 <footer><div><span id="count"></span><strong id="sum" aria-live="polite"></strong></div></footer>
 
 <script src="calc.js"></script>
+<script src="shared.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const KEY = 'payroll.v1';
@@ -175,6 +181,34 @@ function update() {
 $('rules').addEventListener('change', () => { renderRows(); update(); });
 $('month').onchange = () => { if (/^\d{4}-\d{2}$/.test($('month').value)) { ym = $('month').value; openMonth(); } else $('month').value = ym; };
 $('addRow').onclick = () => { cur.rows.push(blankRow()); render(); changed(); };
+
+$('salon').onclick = () => $('salonFile').click();
+$('salonFile').onchange = async () => {
+  const f = $('salonFile').files[0];
+  if (!f) return;
+  let sb;
+  try { sb = Shared.fromSalonBoard(Shared.parseCsv(Shared.decode(await f.arrayBuffer()))); if (!sb) throw new Error('サロンボードのスタイリスト別CSVではありません'); }
+  catch (e) { alert('CSVを読み込めませんでした。' + e.message); return; }
+  finally { $('salonFile').value = ''; }
+  const put = n => String(cur.rules.tax === 'in' ? n : Payroll.toExTax(n));
+  const staff = sb.staff.filter(s => s.name !== Shared.SB_FREE);
+  const find = s => cur.rows.filter(r => Shared.nameKey(r.name) === Shared.nameKey(s.name));
+  const twice = staff.filter(s => find(s).length > 1);
+  if (twice.length) { alert(`同じ名前の人が2人以上います: ${twice.map(s => s.name).join('、')}`); return; }
+  const added = staff.filter(s => !find(s).length);
+  if (!confirm(`${ym}の売上として${staff.length}人分を入れますか？\n入力済みの売上は置き換わります。${added.length ? `\n新しく追加: ${added.map(s => s.name).join('、')}` : ''}`)) return;
+  cur.rows = cur.rows.filter(r => FIELDS.some(k => r[k]));
+  const hit = new Set();
+  for (const s of staff) {
+    let r = find(s)[0];
+    if (!r) cur.rows.push(r = { ...blankRow(), name: s.name });
+    Object.assign(r, { nom: put(s.nom), free: put(s.free), retail: put(s.retail), roleSales: put(sb.storeTech) });
+    hit.add(r);
+  }
+  const rest = cur.rows.filter(r => !hit.has(r)).map(r => r.name || '(名前なし)');
+  $('salonInfo').textContent = `${staff.length}人分の売上を入れました。ランクが空の人は選んでください。` + (rest.length ? `CSVにいない人: ${rest.join('、')}` : '');
+  render(); changed();
+};
 
 function download(name, text, type) {
   const a = el('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name });

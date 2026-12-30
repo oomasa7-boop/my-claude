@@ -27,7 +27,7 @@
     catch { return new TextDecoder('shift_jis').decode(buf); }
   }
   function parseCsv(text) {
-    text = text.replace(/^\ufeff/, '');
+    text = text.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
     const first = text.split('\n', 1)[0], sep = first.includes('\t') && !first.includes(',') ? '\t' : ',';
     const rows = []; let row = [], cell = '', q = false;
     for (let i = 0; i < text.length; i++) {
@@ -36,7 +36,7 @@
       else if (c === '"' && cell === '') q = true;
       else if (c === sep) { row.push(cell); cell = ''; }
       else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
-      else if (c !== '\r') cell += c;
+      else cell += c;
     }
     if (cell || row.length) { row.push(cell); rows.push(row); }
     if (q) throw new Error('CSVが途中で切れています');
@@ -65,7 +65,26 @@
     return m ? (m[1] || m[3] ? -1 : 1) * Number(m[2] ?? m[3]) : NaN;
   }
   function monthOf(v) { const m = String(v).normalize('NFKC').match(/^(\d{4})\D?(\d{1,2})/); return m ? `${m[1]}-${m[2].padStart(2, '0')}` : null; }
-  const nameKey = s => String(s).normalize('NFKC').replace(/\s/g, '');
+  const nameKey = s => String(s).normalize('NFKC').replace(/\s/g, '').toLowerCase();
+
+  // サロンボードの「スタイリスト別」CSV(金額は税込)。この形でなければ null
+  // 技術売上 = 技術+オプション(指名料)。フリー = 総売上−指名売上。店販は指名・フリーの合計
+  const SB = ['スタイリスト名', '総売上_内訳_技術', '総売上_内訳_店販', '総売上_内訳_オプション', '指名売上_内訳_技術', '指名売上_内訳_オプション'];
+  const SB_FREE = 'フリー', SB_TOTAL = '店舗全体';
+  function fromSalonBoard(rows) {
+    const at = rows.findIndex(r => SB.every(h => r.includes(h)));
+    if (at < 0) return null;
+    const col = SB.map(h => rows[at].indexOf(h));
+    const list = rows.slice(at + 1).map(r => {
+      const [tech, retail, opt, nomTech, nomOpt] = col.slice(1).map(i => r[i] === undefined || r[i] === '' ? NaN : money(r[i]));
+      if ([tech, retail, opt, nomTech, nomOpt].some(Number.isNaN)) throw new Error(`「${r[col[0]] || '名前なし'}」の行の金額が読めません`);
+      return { name: r[col[0]], nom: nomTech + nomOpt, free: tech + opt - nomTech - nomOpt, retail };
+    });
+    const total = list.find(s => s.name === SB_TOTAL), staff = list.filter(s => s.name !== SB_TOTAL);
+    if (!total) throw new Error(`「${SB_TOTAL}」の行がありません。CSVが途中で切れていないか確認してください`);
+    for (const k of ['nom', 'free', 'retail']) if (staff.reduce((n, s) => n + s[k], 0) !== total[k]) throw new Error(`スタッフの合計が「${SB_TOTAL}」と合いません。CSVを取り直してください`);
+    return { staff, storeTech: total.nom + total.free };
+  }
 
   // map: { mode:'detail'|'summary', tax:'in'|'ex', staff,date,amount,kind,shimei,nom,free,retail(列番号,-1はなし), kinds:{値:分類}, shimeis:{値:分類} }
   function aggregate(rows, map, ym) {
@@ -96,6 +115,6 @@
     return { by, errors, used, otherMonth };
   }
 
-  const api = { HEAD, LABELS, blankReport, toReport, fromReports, rulesFor, decode, parseCsv, findHeader, guessCol, guessKind, guessShimei, aggregate, monthOf, nameKey, parseNum };
+  const api = { HEAD, LABELS, blankReport, toReport, fromReports, rulesFor, decode, parseCsv, findHeader, guessCol, guessKind, guessShimei, aggregate, fromSalonBoard, SB_FREE, monthOf, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api; else root.Shared = api;
 })(this);

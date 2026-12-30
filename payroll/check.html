@@ -14,7 +14,7 @@
   <section class="panel">
     <h2>1. サロンボードのCSVを選ぶ</h2>
     <input type="file" id="csv" accept=".csv,.txt,text/csv" multiple aria-label="サロンボードのCSV">
-    <p class="hint">CSVはこの端末の中だけで計算します。保存も送信もしません。</p>
+    <p class="hint">サロンボードの「売上集計」で、期間を1か月分、集計方法を「担当スタイリスト別」にしてダウンロードしたCSVを使います。CSVはこの端末の中だけで計算します。保存も送信もしません。</p>
     <p class="err" id="csvErr" role="alert"></p>
     <div id="map" hidden></div>
     <p class="hint" id="csvInfo"></p>
@@ -37,18 +37,20 @@
 const NAMES = { staff: 'スタッフ名', date: '会計日(なければ「なし」)', amount: '金額', kind: '技術・店販の区分', shimei: '指名の有無', nom: '指名技術売上', free: 'フリー技術売上', retail: '店販売上' };
 const COLS = { detail: ['staff', 'date', 'amount', 'kind', 'shimei'], summary: ['staff', 'nom', 'free', 'retail'] };
 const SLACK = 10; // 税抜に直すときの端数として許す差(円)
-let head = null, body = [], map = null, aiText = '';
+let salon = false, head = null, body = [], map = null, aiText = '';
 $('month').value = defaultMonth();
 
 $('csv').onchange = async () => {
-  head = null; body = []; map = null; $('csvErr').textContent = ''; $('map').hidden = true;
+  salon = false; head = null; body = []; map = null; $('csvErr').textContent = ''; $('map').hidden = true;
   try {
     const seen = new Set();
     for (const f of $('csv').files) {
       const text = Shared.decode(await f.arrayBuffer());
       if (seen.has(text)) throw new Error('同じ内容のCSVが2つ選ばれています');
       seen.add(text);
-      const rows = Shared.parseCsv(text);
+      let rows = Shared.parseCsv(text);
+      const sb = Shared.fromSalonBoard(rows);
+      if (sb) { salon = true; rows = [['スタッフ名', '指名技術売上', 'フリー技術売上', '店販売上'], ...sb.staff.map(s => [s.name, s.nom, s.free, s.retail].map(String))]; }
       if (!rows.length) throw new Error(`${f.name} が空です`);
       const at = Shared.findHeader(rows);
       if (head && head.join('\0') !== rows[at].join('\0')) throw new Error('列の並びが違うCSVは、同時に読み込めません');
@@ -59,7 +61,7 @@ $('csv').onchange = async () => {
       const taxHead = head.join(' ');
       map = { ...g, mode: g.kind < 0 && g.nom >= 0 && (g.free >= 0 || g.retail >= 0) ? 'summary' : 'detail',
         tax: /税抜/.test(taxHead) === /税込/.test(taxHead) ? '' : /税抜/.test(taxHead) ? 'ex' : 'in', kinds: {}, shimeis: {} };
-      renderMap();
+      if (salon) Object.assign(map, { mode: 'summary', tax: 'in', date: -1 }); else renderMap();
     }
   } catch (e) { head = null; body = []; map = null; $('csvErr').textContent = 'CSVを読み込めませんでした。' + e.message; }
   update();
@@ -109,7 +111,7 @@ function update() {
   const problem = mapProblem(); if (problem) return say(problem);
   const agg = Shared.aggregate(body, map, ym);
   if (agg.errors.length) return $('out').replaceChildren(...agg.errors.map(t => el('p', { className: 'err', textContent: t })));
-  $('csvInfo').textContent = `${ym}の${agg.used}行を集計` + (agg.otherMonth ? `(ほかの月の${agg.otherMonth}行は除外)` : '') + (map.mode === 'summary' || map.date < 0 ? '。日付で確認できないため、CSVが対象の月のものか確認してください' : '');
+  $('csvInfo').textContent = salon ? `サロンボードのCSVを読み取りました(税込を税抜に直し、オプションは技術に含めています)。CSVに月が書かれていないため、${ym}のものか確認してください` : `${ym}の${agg.used}行を集計` + (agg.otherMonth ? `(ほかの月の${agg.otherMonth}行は除外)` : '') + (map.mode === 'summary' || map.date < 0 ? '。日付で確認できないため、CSVが対象の月のものか確認してください' : '');
   if (!agg.used) return say('対象の月のデータがCSVにありません', 'err');
   const reports = Shared.fromReports($('reports').value);
   // CSVが1つ(1店舗分)のときだけ、全員の技術売上の合計を店の技術売上とみなす
@@ -146,7 +148,7 @@ function update() {
       手当合計: extra, 勤怠控除: mine.deduct, 旅行積立: mine.trip, この画面の計算結果: again.total });
     return box;
   });
-  const rest = Object.entries(agg.by).filter(([k]) => !used.has(k)).map(([, s]) => s);
+  const rest = Object.entries(agg.by).filter(([k]) => !used.has(k) && k !== Shared.nameKey(Shared.SB_FREE)).map(([, s]) => s);
   if (rest.length) cards.push(el('div', { className: 'result' }, el('h2', { textContent: '申告がまだの人(CSVに売上あり)' }),
     ...rest.map(s => line(s.name, `指名 ${yen(s.nom)} / フリー ${yen(s.free)} / 店販 ${yen(s.retail)}`))));
   $('out').replaceChildren(...cards);
