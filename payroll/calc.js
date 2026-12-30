@@ -80,7 +80,6 @@
     const total = Math.round(gross - deduct - trip);
     if (total < 0) return { errors: ['控除が支給額を超えています'], notes };
     if (cap !== null && transitIn > cap) notes.push('交通費は上限額にしています');
-    if (deduct) notes.push('勤怠控除は表の一律額です。適用してよいか労務担当に確認してください');
     return { errors, notes, isComm, useFixed, fixed, nom, free, retail, nomRate, freeRate, retailRate, nomPay, freePay, main,
       retailPay, roleSales, rolePay, holidaySales, family, holiday, life, adj, gross, deduct, trip, total, transit: cap === null ? transitIn : Math.min(transitIn, cap) };
   }
