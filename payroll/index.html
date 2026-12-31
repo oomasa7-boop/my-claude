@@ -262,7 +262,7 @@ async function load(f, store) {
   if (!store) { asked = f; salonErr('どの店舗のCSVか分かりませんでした。店舗名を入れてください(次の月からは自動で分かります)。'); $('storeAsk').hidden = false; $('salonStore').focus(); return; }
   const fileMonth = monthPicked ? '' : Shared.guessMonth(f.name);
   if (fileMonth && fileMonth !== ym) { ym = fileMonth; openMonth(); }
-  const known = name => ROSTER.find(p => p.skip !== 'yes' && Shared.nameKey(p.store) === Shared.nameKey(store) && Shared.isNamed(p, name));
+  const known = name => ROSTER.find(p => p.skip !== 'yes' && Shared.nameKey(p.store) === Shared.nameKey(store) && Shared.matches(p, name));
   // 名前(別名を含む)と店舗の両方で照らし合わせる(店舗が空の人は、この店舗の人とみなす)
   const here = r => !r.store.trim() || Shared.nameKey(r.store) === Shared.nameKey(store);
   const find = s => cur.rows.filter(r => here(r) && Shared.isNamed(r, s.name));
