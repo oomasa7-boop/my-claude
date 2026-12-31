@@ -71,8 +71,8 @@ const $ = id => document.getElementById(id);
 const KEY = 'payroll.v1';
 let toMail = () => {}; // 「会社に送る」の中身を、いまの数字に合わせる
 const yen = n => n.toLocaleString('ja-JP') + '円';
-const FIELDS = ['store', 'name', 'rank', 'role', 'nom', 'free', 'retail', 'roleSales', 'family', 'holidaySales', 'lifeSales', 'adjName', 'adj', 'absent', 'late', 'early', 'trip', 'multi', 'alias'];
-const KEEP = ['store', 'name', 'rank', 'role', 'multi', 'alias', 'family', 'trip']; // 翌月に引き継ぐ項目
+const FIELDS = ['store', 'name', 'rank', 'role', 'nom', 'free', 'retail', 'roleSales', 'family', 'holidaySales', 'lifeSales', 'adjName', 'adj', 'absent', 'late', 'early', 'trip', 'multi', 'alias', 'base'];
+const KEEP = ['store', 'name', 'rank', 'role', 'multi', 'alias', 'family', 'trip', 'base']; // 翌月に引き継ぐ項目
 const LISTS = { ranks: ['name', 'fixed', 'comm'], nom: ['from', 'rate'], retail: ['from', 'rate'], roles: ['name', 'rate'] };
 const SINGLES = ['free', 'holidayRate', 'absent', 'late'];
 const blank = keys => Object.fromEntries(keys.map(k => [k, '']));
@@ -112,10 +112,8 @@ function tidy() {
   }
 }
 tidy();
-const now = new Date();
-let ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, cur;
+let ym = Shared.workMonth(), cur;
 const firstMonth = Object.keys(START).sort()[0];
-if (firstMonth && ym < firstMonth) ym = firstMonth;
 
 const noRules = R => R.ranks.every(x => !x.name.trim());
 // 配った給与ルール(専用リンクかルール入りファイル)から、その月のルールを選ぶ。始まる前の月は、いちばん古いルールで計算する
@@ -133,9 +131,12 @@ function openMonth() {
   // 後から増えたランクは、入力済みの月でも選べるようにする(ほかのルールは変えない)
   if (given && !noRules(cur.rules)) cur.rules.ranks.push(...given.ranks.filter(g => g.name && !cur.rules.ranks.some(r => r.name === g.name)));
   if (!cur.rows.length) cur.rows.push(blankRow());
+  // 給料を出している月から先は、名簿の変更を入力済みの行にも入れる。終わった月は変えない
+  const fixed = ym >= Shared.workMonth() ? Shared.align(cur.rows, window.PAYROLL_STAFF || [], blankRow) : [];
   $('month').value = ym;
   $('monthName').textContent = `${+ym.slice(0, 4)}年${+ym.slice(5)}月分`;
   render();
+  if (fixed.length && data[ym]) { changed(); $('salonInfo').textContent = `新しい名簿に合わせて直しました: ${fixed.join('、')}。`; }
 }
 function changed() {
   data[ym] = cur;
@@ -326,6 +327,7 @@ async function load(f, store) {
   const twice = staff.filter(s => find(s).length > 1);
   if (twice.length) { salonErr(`同じ名前の人が2人以上います: ${twice.map(s => s.name).join('、')}`); return; }
   cur.rows = cur.rows.filter(r => FIELDS.some(k => r[k]));
+  const crew = ROSTER.filter(p => p.multi === 'yes' || Shared.nameKey(p.store) === Shared.nameKey(store)), fixed = Shared.align(cur.rows, crew, blankRow);
   const plan = new Map(staff.map(s => [s, find(s)[0] || 'new'])); // CSVの人 → 行 / 'new' / 'skip'
   for (const s of staff) {
     // 複数店舗で働く人は、所属店舗の行に合算する(所属店舗のCSVがまだなら、行を先に作る)
@@ -371,14 +373,17 @@ async function load(f, store) {
     // もう1つの店舗のCSVを先に入れて、所属店舗の行だけできている人も、同じように入れる(役職手当は所属店舗の売上で出す)
     for (const p of missing.filter(p => !zero.includes(p) && p.multi === 'yes')) {
       const r = cur.rows.find(r => here(r) && Shared.nameKey(r.name) === Shared.nameKey(p.name));
-      if (!['nom', 'free', 'retail', 'holidaySales'].some(k => r[k])) { sums.set(r, none()); zero.push(p); }
+      if (!['nom', 'free', 'retail', 'holidaySales'].some(k => Shared.parseNum(r[k]))) { sums.set(r, none()); zero.push(p); }
     }
     for (const [r, s] of sums) Object.assign(r, { store, nom: put(s.nom), free: put(s.free), retail: put(s.retail), roleSales: put(sb.storeTech), ...(s.holidaySales ? { holidaySales: put(s.holidaySales) } : {}) });
+    for (const r of cur.rows) if (r.store.trim() && here(r)) r.roleSales = put(sb.storeTech); // 役職手当は店の売上で決まるので、CSVに名前がない人の分も新しくする
+    Shared.align(cur.rows, crew, blankRow); // いま足した人を「名簿に合わせた」と覚える
     const rest = [...new Set([...missing.filter(p => !zero.includes(p)).map(p => p.name), ...cur.rows.filter(r => !sums.has(r) && here(r)).map(r => r.name || '(名前なし)')])];
     const noRank = Shared.combine(cur.rows).filter((m, i) => m.into === null && sums.has(cur.rows[i]) && !cur.rows[i].rank).length; // 所属店舗に合算する行は、ランクがいらない
     const skipped = staff.filter(s => plan.get(s) === 'skip').map(s => s.name);
     $('salonStore').value = ''; asked = null; $('storeAsk').hidden = $('salonMap').hidden = true;
     $('salonInfo').textContent = `「${store}」の${ym}の売上を、${sums.size}人分入れました。` +
+      (fixed.length ? `新しい名簿に合わせて直しました: ${fixed.join('、')}。` : '') +
       (noRank ? '' : '全員の給料が出ています。月が違うときは、いちばん上の「月を変える」で選んでから、CSVを選び直してください。') +
       (noRank ? `次に、下の一覧で${noRank}人のランクを選んでください。` : '') +
       (zero.length ? `CSVに見つからず、売上0円で計算した人: ${zero.map(p => p.name).join('、')}(売上があるときは、表示名が違うかもしれません)。` : '') +

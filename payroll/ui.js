@@ -18,7 +18,3 @@ const RULES = (() => {
   } catch {}
   return window.PAYROLL_LINK || {};
 })();
-function defaultMonth() { // 25日以降は今月、それより前は先月
-  const d = new Date(); if (d.getDate() < 25) d.setMonth(d.getMonth(), 0);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-}

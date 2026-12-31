@@ -73,7 +73,7 @@
 <script src="shared.js"></script>
 <script src="ui.js"></script>
 <script>
-const ME = 'payroll.me', ym = defaultMonth();
+const ME = 'payroll.me', ym = Shared.workMonth();
 const row = Object.fromEntries(['rank', 'role', 'retail', 'lifeSales', 'holidaySales', 'family', 'adjName', 'adj', 'absent', 'late', 'early', 'trip'].map(k => [k, '']));
 let me = {};
 try { me = JSON.parse(localStorage.getItem(ME) || '{}') || {}; for (const k of ['rank', 'role']) if (typeof me[k] === 'string') row[k] = me[k]; $('two').checked = me.two === true; } catch {}
