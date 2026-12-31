@@ -9,7 +9,7 @@
 </head>
 <body>
 <main>
-  <header><h1>店長用 給料の計算</h1></header>
+  <header><h1 id="title">店長用 給料の計算</h1></header>
   <details id="monthBox"><summary><strong id="monthName"></strong><span>月を変える</span></summary><input type="month" id="month" aria-label="対象の月"></details>
   <p id="storeErr" class="err" role="alert" hidden></p>
 
@@ -32,8 +32,12 @@
   <section class="panel">
     <h2>全員の一覧</h2>
     <p id="ruleNote" class="err" hidden></p>
-    <p class="hint">遅刻・早退・欠勤は回数、ライフカルテは売上を入れると、すぐに計算されます。ほかの手当は、名前を押すと入れられます。</p>
+    <p class="hint" id="listHint">遅刻・早退・欠勤は回数、ライフカルテは売上を入れると、すぐに計算されます。ほかの手当は、名前を押すと入れられます。</p>
     <div class="scroll"><table class="list"><thead><tr><th>スタッフ</th><th>ある人だけ入力</th><th>給与合計</th></tr></thead><tbody id="list"></tbody></table></div>
+    <div id="sendBox" hidden>
+      <button id="send" class="primary"></button>
+      <p id="sendInfo" class="hint" role="status"></p>
+    </div>
   </section>
   <details class="panel" id="each">
     <summary>1人ずつの売上・手当</summary>
@@ -60,7 +64,7 @@
 <script src="shared.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const KEY = 'payroll.v1';
+const KEY = window.PAYROLL_STORE + 'v1';
 const yen = n => n.toLocaleString('ja-JP') + '円';
 const FIELDS = ['store', 'name', 'rank', 'role', 'nom', 'free', 'retail', 'roleSales', 'family', 'holidaySales', 'lifeSales', 'adjName', 'adj', 'absent', 'late', 'early', 'trip', 'multi', 'alias'];
 const KEEP = ['store', 'name', 'rank', 'role', 'multi', 'alias', 'family', 'trip']; // 翌月に引き継ぐ項目
@@ -129,6 +133,7 @@ function openMonth() {
   render();
 }
 function changed() {
+  $('sendInfo').textContent = $('sendInfo').dataset.sent ? '送ったあとに数字が変わりました。もう一度送ってください。' : '';
   data[ym] = cur;
   if (canSave) {
     try { localStorage.setItem(KEY, JSON.stringify(data)); showErr(''); }
@@ -406,6 +411,32 @@ $('file').onchange = async () => {
   if (!data[ym]) ym = Object.keys(data).sort().pop();
   openMonth(); changed();
 };
+
+// 三重チェック: 計算した全員分をスプレッドシートへ送る。会社用(③)は売上だけを確かめる画面にする
+const COMPANY = window.PAYROLL_COMPANY, SEND = window.PAYROLL_SEND;
+if (COMPANY) {
+  document.title = $('title').textContent = '会社用 給料のチェック';
+  $('listHint').textContent = 'サロンボードの売上だけで計算した金額です。店長とは別に取ったCSVか、コピーした表を使ってください。遅刻・早退・欠勤とライフカルテは、①本人と②店長で照らし合わせます。';
+  document.body.classList.add('company');
+}
+if (SEND?.kind === (COMPANY ? '会社' : '店長')) {
+  $('sendBox').hidden = false;
+  $('send').textContent = COMPANY ? '会社用の結果を送る' : '会社に送る';
+  $('send').onclick = async () => {
+    const info = $('sendInfo'), month = ym, list = Shared.combine(cur.rows).map((m, i) => ({ ...m, store: cur.rows[i].store })).filter(m => m.into === null && FIELDS.some(k => m.row[k]))
+      .map(m => [{ ...m.row, store: m.store }, Payroll.calc(cur.rules, m.row)]); // 2店舗で働く人は、所属店舗の名前で送る
+    const bad = list.filter(([r, c]) => c.total === undefined || !r.store.trim() || !r.name.trim()).map(([r]) => r.name || '名前なし');
+    if (!list.length || bad.length) { info.textContent = bad.length ? `まだ計算できていない人がいます: ${bad.join('、')}` : '先に売上を入れてください。'; return; }
+    $('send').disabled = true; info.textContent = '送っています…'; delete info.dataset.sent;
+    const before = JSON.stringify(cur);
+    try {
+      await Shared.send(SEND, month, list.map(([r, c]) => Shared.report(r, c)));
+      info.dataset.sent = '1';
+      info.textContent = `${+month.slice(5)}月分を${list.length}人分、送りました。${ym !== month || JSON.stringify(cur) !== before ? '送ったあとに数字が変わりました。もう一度送ってください。' : '直したときは、何回でも送り直せます。'}`;
+    } catch (e) { info.textContent = `${e.message}。`; }
+    $('send').disabled = false;
+  };
+}
 
 navigator.storage?.persist?.().catch(() => {}); // ブラウザが保存データを自動で消しにくくする
 openMonth();

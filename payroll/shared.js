@@ -178,12 +178,25 @@
     return d.toISOString().slice(0, 7);
   }
 
-  const api = { matches, skipOf, cleanStaff, guessStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, fromPasted, SB_FREE, nameKey, parseNum };
+  // 三重チェックのスプレッドシートへ送る。送り先と合言葉は、暗号化したファイルから読んだものだけを使う
+  async function send(to, month, rows) {
+    let r;
+    try { r = await (await fetch(to.url, { method: 'POST', body: JSON.stringify({ token: to.token, month, rows }) })).json(); }
+    catch { throw new Error('送れたか分かりませんでした。電波を確かめて、もう一度送ってください(2回届いても、最後の分だけを使います)'); }
+    if (!r?.ok) throw new Error(r?.error || '送れませんでした');
+  }
+  // 計算結果 → 送る1人分。売上は税抜。計算に使わない休日売上や店の売上は0にそろえる
+  const report = (r, c) => ({ store: r.store, name: r.name, alias: r.alias || '', rank: r.rank, role: r.role || '', nom: c.nom, free: c.free, retail: c.retail, lifeSales: c.lifeSales,
+    holidaySales: c.isComm ? 0 : c.holidaySales, roleSales: r.role ? c.roleSales : 0, ...Object.fromEntries(['late', 'early', 'absent'].map(k => [k, parseNum(r[k]) || 0])), family: c.family, trip: c.trip, adj: c.adj, total: c.total });
+
+  const api = { send, report, matches, skipOf, cleanStaff, guessStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, fromPasted, SB_FREE, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api;
   else {
     root.Shared = api;
     // 専用リンクで一度開けば、その端末ではルールを覚えておく
-    const KEY = 'payroll.rules', linked = fromLink(location.hash);
+    // 会社用(③)は、同じ端末で店長用を開いても混ざらないように、別に覚える
+    const COMPANY = root.PAYROLL_COMPANY = /index\.html$|\/$/.test(location.pathname) && location.search === '?check', P = root.PAYROLL_STORE = COMPANY ? 'payroll.check.' : 'payroll.';
+    const KEY = P + 'rules', SEND = P + 'send', linked = fromLink(location.hash);
     try {
       if (linked) localStorage.setItem(KEY, toLink(linked));
       root.PAYROLL_LINK = linked || fromLink(localStorage.getItem(KEY));
@@ -191,16 +204,21 @@
     // 鍵を覚えておき、開くたびに最新のルールを確かめる(変わったときだけ読み込み直す)
     const inUrl = location.hash.match(/^#k=([\w-]{16,})$/)?.[1];
     let k = inUrl;
-    try { if (inUrl) localStorage.setItem('payroll.key', inUrl); else if (linked) localStorage.removeItem('payroll.key'); else k = localStorage.getItem('payroll.key'); } catch {}
+    try { if (inUrl) localStorage.setItem(P + 'key', inUrl); else if (linked) localStorage.removeItem(P + 'key'); else k = localStorage.getItem(P + 'key'); } catch {}
     // 店長用の画面は、店長専用の鍵なら manager.enc(ルールと名簿)を読む。スタッフの鍵では名簿は読めない
-    const STAFF = 'payroll.staff', open = f => fetch(f, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => decrypt(t, k));
+    const STAFF = P + 'staff', open = f => fetch(f, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => decrypt(t, k));
     try { root.PAYROLL_STAFF = cleanStaff(JSON.parse(localStorage.getItem(STAFF))); } catch { root.PAYROLL_STAFF = []; }
-    const load = /staff\.html$/.test(location.pathname) ? () => open('rules.enc').then(link => ({ link })) : () => open('manager.enc').then(JSON.parse).catch(() => open('rules.enc').then(link => ({ link })));
-    if (k && !root.PAYROLL_DATA) load().then(({ link, staff }) => {
+    try { root.PAYROLL_SEND = JSON.parse(localStorage.getItem(SEND)); } catch {}
+    const rulesOnly = () => open('rules.enc').then(t => t.startsWith('{') ? JSON.parse(t) : { link: t });
+    const load = /staff\.html$/.test(location.pathname) ? rulesOnly
+      : COMPANY ? () => open('company.enc').then(JSON.parse) : () => open('manager.enc').then(JSON.parse).catch(() => rulesOnly().then(({ link }) => ({ link })));
+    if (k && !root.PAYROLL_DATA) load().then(({ link, staff, send }) => {
+      const to = JSON.stringify(send || null);
       const names = staff && JSON.stringify(cleanStaff(staff));
-      if (!fromLink(link) || (localStorage.getItem(KEY) === link && (!names || localStorage.getItem(STAFF) === names))) return;
+      if (!fromLink(link) || (localStorage.getItem(KEY) === link && (!names || localStorage.getItem(STAFF) === names) && (localStorage.getItem(SEND) || 'null') === to)) return;
       localStorage.setItem(KEY, link);
       if (names) localStorage.setItem(STAFF, names);
+      localStorage.setItem(SEND, to);
       if (localStorage.getItem(KEY) === link) location.reload();
     }).catch(() => {}); // 圏外や鍵違いのときは、覚えているルールのまま使う
   }
