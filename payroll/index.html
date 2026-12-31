@@ -227,8 +227,8 @@ function update() {
     tr.querySelector('.store').textContent = own.store;
     [...tr.querySelectorAll('select, input')].forEach((e, n) => e.ariaLabel = `${who} ${['ランク', '役職', '遅刻', '早退', '欠勤', 'ライフカルテ'][n]}`);
     if (into !== null) {
-      const home = cur.rows[into], to = `${home.store || '所属店舗'}${home.role ? `(${home.role})` : ''}に合算`;
-      tr.lastChild.replaceChildren(to); box.replaceChildren(line(to, ''));
+      const home = cur.rows[into], shop = home.store || '所属店舗', to = `${shop}に合算`;
+      tr.lastChild.replaceChildren(to, ...(home.role ? [el('div', { textContent: `${shop}で${home.role}` })] : [])); box.replaceChildren(line(to, ''));
       return;
     }
     if (r !== own) box.dataset.stores = r.store; else delete box.dataset.stores;

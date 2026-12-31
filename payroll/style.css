@@ -47,7 +47,7 @@ input[type=file] { max-width:100%; }
 .list td > div { font-size:12px; }
 .list label + label { margin-top:4px; }
 .list input { width:100%; padding:8px 2px; text-align:center; }
-.entry { display:grid; grid-template-columns:repeat(3, 38px); gap:4px 6px; justify-content:center; }
+.entry { display:grid; grid-template-columns:repeat(3, 38px); gap:4px 5px; justify-content:center; }
 .list .entry label { margin:0; font-size:12px; text-align:center; }
 .entry label:last-child { grid-column:1 / -1; }
 .list select { width:94px; min-height:36px; padding:4px; font-size:16px; }
@@ -55,6 +55,13 @@ input[type=file] { max-width:100%; }
 .list .store { display:block; color:var(--sub); font-size:12px; max-width:94px; overflow:hidden; text-overflow:ellipsis; }
 .list .store:empty { display:none; }
 .list .folded label, .list .folded td + td input { display:none; }
+@media (max-width:389px) { /* 小さいスマホでも、給与合計まで横に動かさずに見える */
+  .entry { grid-template-columns:repeat(3, 31px); gap:4px; }
+  .list .entry label:last-child { font-size:11px; }
+  .list select { width:88px; }
+  .list .name, .list .store { max-width:88px; }
+  .list td:last-child { font-size:13px; }
+}
 .result[data-stores]::before { content:attr(data-stores) "の合計"; font-size:13px; color:var(--accent); }
 .pair, .three { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 .three { grid-template-columns:1fr 1fr 1fr; }
