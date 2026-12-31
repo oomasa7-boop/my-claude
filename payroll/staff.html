@@ -13,8 +13,14 @@
   <p id="noRules" class="err" hidden>給与ルールを読み込めていません。店長からもらったリンクで開いてください。</p>
   <section class="panel">
     <label>ランク<select id="rank"></select></label>
+    <label>役職(店長・副店長だけ)<select data-k="role" id="role"></select></label>
+    <div id="roleBox">
+      <h2>お店の技術売上</h2>
+      <p class="hint">サロンボードの売上集計で、表のいちばん下にある「<b>店舗全体</b>」の行の、総売上の数字です。所属店舗の分だけ入れてください。</p>
+      <div class="pair"><label>技術<input data-k="storeTech" inputmode="numeric" autocomplete="off"></label><label>オプション<input data-k="storeOpt" inputmode="numeric" autocomplete="off"></label></div>
+    </div>
     <div id="sales">
-      <h2>売上<span id="firstStore">(所属店舗)</span></h2>
+      <h2>自分の売上<span id="firstStore">(所属店舗)</span></h2>
       <p class="hint" id="taxNote"></p>
       <div data-comm>
         <h3>総売上</h3>
@@ -30,15 +36,7 @@
     <div class="three"><label>遅刻(回)<input data-k="late" inputmode="numeric" autocomplete="off"></label><label>早退(回)<input data-k="early" inputmode="numeric" autocomplete="off"></label><label>欠勤(回)<input data-k="absent" inputmode="numeric" autocomplete="off"></label></div>
     <p class="hint" id="cutNote"></p>
     <details id="more">
-      <summary>役職・手当・2店舗・オプションが違う人だけ</summary>
-      <div data-comm><label>総売上のオプション(指名のオプションと違うときだけ)<input data-k="allOpt" inputmode="numeric" autocomplete="off"></label></div>
-      <label>役職<select data-k="role" id="role"></select></label>
-      <div id="roleBox">
-        <h3>所属店舗の「店舗全体」の総売上</h3>
-        <div class="pair"><label>技術<input data-k="storeTech" inputmode="numeric" autocomplete="off"></label><label>オプション<input data-k="storeOpt" inputmode="numeric" autocomplete="off"></label></div>
-      </div>
-      <div class="pair"><label>家族手当<input data-k="family" inputmode="numeric" autocomplete="off"></label><label>旅行積立(引く)<input data-k="trip" inputmode="numeric" autocomplete="off"></label></div>
-      <div class="pair"><label>調整給<input data-k="adj" inputmode="numeric" autocomplete="off"></label><label>調整給の名目<input data-k="adjName" autocomplete="off"></label></div>
+      <summary>そのほか(2店舗・家族手当・積立など)</summary>
       <label class="choice"><input type="checkbox" id="two">2つの店舗で働いている</label>
       <div id="second">
       <h2>もう1つの店舗の売上</h2>
@@ -53,6 +51,9 @@
       <div class="pair"><label>店販<input data-k="retail2" inputmode="numeric" autocomplete="off"></label><label>ライフカルテ<input data-k="lifeSales2" inputmode="numeric" autocomplete="off"></label></div>
       <div data-fixed><label>休日の技術売上(「名前 休日30%」の行)<input data-k="holidaySales2" inputmode="numeric" autocomplete="off"></label></div>
       </div>
+      <div class="pair"><label>家族手当<input data-k="family" inputmode="numeric" autocomplete="off"></label><label>旅行積立(引く)<input data-k="trip" inputmode="numeric" autocomplete="off"></label></div>
+      <div class="pair"><label>調整給<input data-k="adj" inputmode="numeric" autocomplete="off"></label><label>調整給の名目<input data-k="adjName" autocomplete="off"></label></div>
+      <div data-comm><label>総売上のオプション(指名のオプションと違うときだけ)<input data-k="allOpt" inputmode="numeric" autocomplete="off"></label></div>
     </details>
   </section>
   <section class="panel" aria-live="polite">
@@ -77,7 +78,7 @@
 const ME = 'payroll.me', ym = defaultMonth();
 const row = Object.fromEntries(['rank', 'role', 'retail', 'lifeSales', 'holidaySales', 'family', 'adjName', 'adj', 'absent', 'late', 'early', 'trip'].map(k => [k, '']));
 let me = {};
-try { me = JSON.parse(localStorage.getItem(ME) || '{}') || {}; if (typeof me.rank === 'string') row.rank = me.rank; $('two').checked = me.two === true; } catch {}
+try { me = JSON.parse(localStorage.getItem(ME) || '{}') || {}; for (const k of ['rank', 'role']) if (typeof me[k] === 'string') row[k] = me[k]; $('two').checked = me.two === true; } catch {}
 const COPIED = ['allTech', 'allOpt', 'nomTech', 'nomOpt', 'storeTech', 'storeOpt', 'allTech2', 'allOpt2', 'nomTech2', 'nomOpt2', 'retail2', 'lifeSales2', 'holidaySales2']; // サロンボードから写す数字
 for (const k of COPIED) row[k] = '';
 let rules, answer = null, toMail = () => {}; // answer: 送れる計算結果
@@ -103,7 +104,7 @@ function update() {
   toMail();
 }
 function show() {
-  try { localStorage.setItem(ME, JSON.stringify({ rank: row.rank, two: $('two').checked, store: $('myStore').value, name: $('myName').value })); } catch {}
+  try { localStorage.setItem(ME, JSON.stringify({ rank: row.rank, role: row.role, two: $('two').checked, store: $('myStore').value, name: $('myName').value })); } catch {}
   const rank = rules?.ranks.find(r => r.name === row.rank);
   document.querySelectorAll('[data-comm]').forEach(e => e.hidden = rank?.comm !== 'yes');
   $('sales').hidden = !rank;
@@ -127,7 +128,7 @@ function show() {
   };
   const store = [row.storeTech, row.storeOpt].map(Shared.parseNum);
   if (row.role && store.some(Number.isNaN)) return say('err', '「店舗全体」の売上は0以上の数字で入力してください');
-  if (row.role && store[0] === null) return say('hint', '役職手当の計算に、「店舗全体」の技術の金額が必要です');
+  if (row.role && store.includes(null)) return say('hint', `上の「お店の技術売上」に、技術とオプションを入れると、${row.role}の手当も入れた給料が出ます(なければ0)`);
   const mine = { ...row, nom: isComm ? String(parts.reduce((n, x) => n + x.nom, 0)) : '', free: isComm ? String(parts.reduce((n, x) => n + x.free, 0)) : '', retail: add('retail'), lifeSales: add('lifeSales'), holidaySales: add('holidaySales'), roleSales: row.role ? String(store[0] + (store[1] || 0)) : '', ...(isComm ? { holidaySales: '' } : {}) };
   const c = Payroll.calc(rules, mine);
   if (c.errors.length) return $('result').replaceChildren(...c.errors.map(t => el('div', { className: 'err', textContent: t })));
@@ -140,7 +141,7 @@ function show() {
     if (c.useFixed) out.push(line('歩合より保証額のほうが高いので、保証額', yen(c.fixed)));
     else if (c.fixed) out.push(el('div', { className: 'hint', textContent: `保証額 ${yen(c.fixed)} より歩合のほうが高いので、歩合で計算しています` }));
   } else out.push(line('基本給', yen(c.fixed)));
-  for (const [l, v] of [[`${c.lifeSales ? '店販+ライフカルテ' : '店販'}(税抜) ${yen(c.goods)} × ${c.retailRate}%`, c.retailPay], ['役職手当', c.rolePay], ['家族手当', c.family], [`休日(税抜) ${yen(c.holidaySales)} × ${rules.holidayRate}%`, c.holiday], ['調整給', c.adj],
+  for (const [l, v] of [[`${c.lifeSales ? '店販+ライフカルテ' : '店販'}(税抜) ${yen(c.goods)} × ${c.retailRate}%`, c.retailPay], [`${row.role}手当 店の技術 ${yen(c.roleSales)} × ${rules.roles.find(r => r.name === row.role)?.rate}%`, c.rolePay], ['家族手当', c.family], [`休日(税抜) ${yen(c.holidaySales)} × ${rules.holidayRate}%`, c.holiday], ['調整給', c.adj],
     ['差し引き(遅刻・早退・欠勤)', -c.deduct], ['旅行積立', -c.trip]]) if (v) out.push(line(l, yen(v)));
   $('result').replaceChildren(...out);
 }
