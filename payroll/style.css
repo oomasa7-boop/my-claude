@@ -67,6 +67,15 @@ h3 { font-size:14px; margin:12px 0 0; }
 #each .panel { padding:10px 0; border:0; border-top:1px solid var(--line); border-radius:0; }
 #monthName { font-size:20px; font-weight:700; margin:0 0 12px; }
 #monthBox { display:flex; flex-wrap:wrap; gap:12px; align-items:end; justify-content:space-between; margin:20px 2px; }
+#monthBox label { flex-basis:100%; }
+#monthBox button { flex:1 1 auto; font-size:14px; }
+#addOpen { width:100%; margin-top:14px; }
+#addBox { margin-top:12px; }
+#addBox .pair { align-items:end; }
+#addErr { margin:8px 0 0; }
+#addGo { margin-top:12px; }
+.quit { font-size:14px; color:var(--sub); }
+.quit.bad { color:var(--err); }
 #monthBox input { width:auto; min-width:150px; }
 #storeAsk { margin-bottom:12px; }
 #storeAsk button { margin-top:10px; }
