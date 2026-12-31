@@ -121,11 +121,12 @@
   const small = s => String(s).normalize('NFKC').replace(/ヶ/g, 'ケ').trim();
   const names = p => [p.name, ...String(p.alias || '').split(/[、,]/)].map(n => nameKey(small(n))).filter(Boolean);
   const matches = (p, name) => names(p).some(n => n === nameKey(small(name)) || n === nameKey(small(name).split(/\s+/)[0]));
-  // 計算に入れない人か。店舗と名前が合えば 'yes'、名前が似ているだけか、名簿の人だけを計算する店舗(only)の名簿にいない人なら 'ask'
+  // 計算に入れない人か。店舗と名前が合えば 'yes'、名簿の人だけを計算する店舗(only)の名簿にいない人なら 'other'、名前が似ているだけなら 'ask'
   function skipOf(staff, store, name) {
     const here = staff.filter(p => nameKey(p.store) === nameKey(store)), hit = here.find(p => matches(p, name));
     if (hit) return hit.skip === 'yes' ? 'yes' : '';
-    return here.some(p => p.only === 'yes') || staff.some(p => p.skip === 'yes' && names(p).some(n => nameKey(small(name)).startsWith(n))) ? 'ask' : '';
+    if (here.some(p => p.only === 'yes')) return 'other';
+    return staff.some(p => p.skip === 'yes' && names(p).some(n => nameKey(small(name)).startsWith(n))) ? 'ask' : '';
   }
   // CSVの名前から店舗を当てる。CSVの半分より多くがその店舗の人で、その店舗の人の半分以上がCSVにいるときだけ店舗名を返す
   // (2店舗で働く人がいるだけの、別の店舗のCSVを取り違えない)

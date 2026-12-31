@@ -71,7 +71,7 @@ test('計算に入れない人を、店舗と名前で見分ける', () => {
   assert.equal(X.skipOf(s, 'A店', '森'), '');
   const o = [{ store: 'C店', name: '林', only: 'yes' }]; // 名簿の人だけを計算する店舗
   assert.equal(X.skipOf(o, 'C店', '林 花子'), '');
-  assert.equal(X.skipOf(o, 'C店', '谷'), 'ask');
+  assert.equal(X.skipOf(o, 'C店', '谷'), 'other');
   assert.equal(X.skipOf(o, 'D店', '谷'), '');
 });
 test('暗号化したルールは、正しい鍵でだけ読める', async () => {

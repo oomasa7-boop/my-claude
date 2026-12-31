@@ -270,7 +270,10 @@ async function load(f, store) {
   if (twice.length) { salonErr(`同じ名前の人が2人以上います: ${twice.map(s => s.name).join('、')}`); return; }
   cur.rows = cur.rows.filter(r => FIELDS.some(k => r[k]));
   const plan = new Map(staff.map(s => [s, find(s)[0] || 'new'])); // CSVの人 → 行 / 'new' / 'skip'
-  for (const s of staff) if (Shared.skipOf(ROSTER, store, s.name) === 'yes') plan.set(s, 'skip');
+  for (const s of staff) {
+    const why = Shared.skipOf(ROSTER, store, s.name); // 名簿にいなくても、画面で足した人は計算する
+    if (why === 'yes' || (why === 'other' && plan.get(s) === 'new')) plan.set(s, 'skip');
+  }
   // 計算に入れない人と似た名前の人は、「計算に入れない」を選んだ状態で確かめてもらう
   const maybe = staff.filter(s => plan.get(s) === 'new' && !known(s.name) && Shared.skipOf(ROSTER, store, s.name) === 'ask');
   for (const s of maybe) plan.set(s, 'skip');
