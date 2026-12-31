@@ -44,9 +44,10 @@
 
     const nomIn = num(row.nom, '指名技術売上'), freeIn = num(row.free, 'フリー技術売上');
     const nom = exTax(nomIn || 0), free = exTax(freeIn || 0), retail = exTax(num(row.retail, '店販売上') || 0);
+    const lifeSales = exTax(num(row.lifeSales, 'ライフカルテの売上') || 0), goods = retail + lifeSales; // 店販の率は、ライフカルテとの合計で決める
     const nomRate = isComm ? pick(nom, rules.nom, '指名歩合') : 0;
     const freeRate = isComm ? rateOf(rules.free, 'フリー歩合の率') : 0;
-    const retailRate = retail ? pick(retail, rules.retail, '店販歩合') : 0;
+    const retailRate = goods ? pick(goods, rules.retail, '店販歩合') : 0;
 
     let rolePay = 0, roleSales = 0;
     if (row.role) {
@@ -63,7 +64,7 @@
     // 休日手当は固定給のランク(アシスタント)だけ。歩合のランクは技術歩合に含まれる
     const holiday = holidaySales && !isComm ? share(holidaySales, rateOf(rules.holidayRate, '休日手当の率')) : 0;
     if (holidaySales && isComm) notes.push('休日手当はアシスタントだけのため、計算に入れていません');
-    const life = num(row.life, 'ライフカルテ手当') || 0, adj = num(row.adj, '調整給') || 0;
+    const adj = num(row.adj, '調整給') || 0;
     const absent = num(row.absent, '欠勤') || 0, late = num(row.late, '遅刻') || 0, early = num(row.early, '早退') || 0;
     if ([absent, late, early].some(n => !Number.isInteger(n))) errors.push('欠勤・遅刻・早退は回数(整数)で入力してください');
     const deduct = (absent ? absent * must(rules.absent, '欠勤1回の控除') : 0) + (late + early ? (late + early) * must(rules.late, '遅刻・早退1回の控除') : 0);
@@ -72,14 +73,14 @@
     if (errors.length) return { errors: [...new Set(errors)], notes };
     if (isComm && nomIn === null) return { errors, notes, empty: '指名技術売上を入力すると計算します(ない月は0)' };
 
-    const nomPay = share(nom, nomRate), freePay = share(free, freeRate), retailPay = share(retail, retailRate);
+    const nomPay = share(nom, nomRate), freePay = share(free, freeRate), retailPay = share(goods, retailRate);
     const useFixed = !isComm || fixed > nomPay + freePay;
     const main = useFixed ? fixed : nomPay + freePay;
-    const gross = Math.round(main + retailPay + rolePay + family + holiday + life + adj);
+    const gross = Math.round(main + retailPay + rolePay + family + holiday + adj);
     const total = Math.round(gross - deduct - trip);
     if (total < 0) return { errors: ['控除が支給額を超えています'], notes };
     return { errors, notes, isComm, useFixed, fixed, nom, free, retail, nomRate, freeRate, retailRate, nomPay, freePay, main,
-      retailPay, roleSales, rolePay, holidaySales, family, holiday, life, adj, gross, deduct, trip, total };
+      retailPay, roleSales, rolePay, holidaySales, family, holiday, lifeSales, goods, adj, gross, deduct, trip, total };
   }
 
   const api = { calc, toExTax, parseNum };
