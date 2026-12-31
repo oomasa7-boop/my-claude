@@ -291,7 +291,7 @@ function putLife({ month, open, all, list }) {
   $('pasteBox').hidden = true;
   render(); changed();
   $('salonInfo').textContent = `ライフカルテの${ym}の売上(税抜・値引き後)を入れました: ${[...sums].map(([r, n]) => `${r.name} ${yen(n)}`).join('、') || '該当する人なし'}。` +
-    (none.length ? `担当が「指定なし」で、だれにも入れていない売上: ${none.join('、')}。店長に確かめて、担当の人の欄に手で足してください。` : '') +
+    (none.length ? `会社の売上(担当が「指定なし」。だれの給料にも入れません): ${none.join('、')}。` : '') +
     (lost.length ? `だれの分か分からず、入れていない売上: ${lost.join('、')}。` : '') +
     (gone.length ? `この表にないので、空に戻した人: ${gone.map(r => r.name).join('、')}。` : '') +
     (skipped.length ? `計算に入れない人: ${skipped.join('、')}。` : '') + (wait.length ? `まだサロンボードの売上がない店舗: ${wait.join('、')}。` : '') +
