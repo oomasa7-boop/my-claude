@@ -135,9 +135,18 @@ test('端末に残っている行を、変わった名簿に合わせる', () =>
   // 2店舗で働く人の所属店舗が変わった: 前の店舗の行は売上だけにし、新しい所属店舗の行で手当を出す
   const two = [rows[0], row({ store: 'B店', name: 'z', rank: '上', role: '副', multi: 'yes', nom: '50', late: '1' })], z = man({ name: 'z', rank: '上', role: '副', multi: 'yes' });
   assert.deepEqual(X.align(two, [z], blank), ['zの所属店舗 B店→A店(副)']);
-  assert.deepEqual(two.slice(1).map(see), ['B店/z/上//', 'A店/z/上/副/yes']);
+  assert.deepEqual(X.byStore(two).slice(1).map(see), ['A店/z/上/副/yes', 'B店/z/上//']);
   assert.deepEqual([two[1].nom, two[1].late, two[2].nom, two[2].roleSales], ['50', '1', '0', '900']);
   assert.deepEqual(X.align(two, [z], blank), []); assert.equal(two.length, 3);
+  // 別の表示名で入っていた、もう1つの店舗の行も1人にまとめる。新しい行は、同じ店舗の人の次に並べる
+  const alias = [rows[0], row({ store: 'B店', name: '見本 ブリーチ', nom: '50' }), row({ store: 'B店', name: 'w', rank: '上' })], m = man({ name: '見本', rank: '上', role: '副', multi: 'yes' });
+  assert.deepEqual(X.align(alias, [m], blank), ['見本 ブリーチ(B店)を見本にまとめました']);
+  assert.deepEqual(X.byStore(alias).map(see).slice(1), ['A店/見本/上/副/yes', 'B店/見本///', 'B店/w/上//']); assert.ok(X.isNamed(alias[1], '見本 ブリーチ'));
+  assert.deepEqual(X.combine(X.byStore(alias)).map(x => x.into), [null, null, 1, null]);
+  // 名簿の人だけを計算する店舗に残っている、ランクのない対象外の人は外す。ランクを選んだ人、売上のない人、合算する人は残す
+  const only = [row({ store: 'B店', name: 'u', nom: '10' }), row({ store: 'B店', name: 'v', nom: '10', rank: '上' }), row({ store: 'B店', name: 't' }), row({ store: 'B店', name: '見本', nom: '5' })];
+  assert.deepEqual(X.align(only, [m, X.cleanStaff([{ store: 'B店', name: 'w', rank: '上', only: 'yes' }])[0]], blank), ['計算に入れない人を外しました(u)']);
+  assert.deepEqual(only.map(r => r.name), ['v', 't', '見本', '見本']);
   // 名簿に増えた2店舗の人は、所属店舗の売上がもうあるときだけ足す
   const one = [rows[0]]; assert.deepEqual(X.align(one, [z], blank), ['z(副)をA店に追加']); assert.equal(see(one[1]), 'A店/z/上/副/yes');
   const none = [row({ store: 'A店', name: 'x', rank: '上' })]; X.align(none, [z], blank); assert.equal(none.length, 1);
