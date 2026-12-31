@@ -114,8 +114,19 @@
     return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, await aesKey(key), b.slice(12)));
   }
 
-  // 店長用の名簿 [{ store, name, rank, role, alias }]。形が違えば空にする
-  const cleanStaff = list => Array.isArray(list) ? list.filter(s => s && s.name && s.store).map(s => Object.fromEntries(['store', 'name', 'rank', 'role', 'alias'].map(k => [k, String(s[k] ?? '')]))) : [];
+  // 店長用の名簿 [{ store, name, rank, role, alias, skip, was }]。形が違えば空にする
+  // skip が 'yes' の人(業務委託など)は計算に入れない。was は店舗名を直したときの前の名前
+  const cleanStaff = list => Array.isArray(list) ? list.filter(s => s && s.name && s.store).map(s => Object.fromEntries(['store', 'name', 'rank', 'role', 'alias', 'skip', 'was'].map(k => [k, String(s[k] ?? '')]))) : [];
+  // 計算に入れない人か。店舗と名前(名字だけの登録なら「名字 名前」も)が合えば 'yes'、似ているだけなら 'ask'
+  function skipOf(staff, store, name) {
+    const small = s => String(s).normalize('NFKC').replace(/ヶ/g, 'ケ').trim(), words = small(name).split(/\s+/);
+    let hit = '';
+    for (const p of staff) if (p.skip === 'yes') for (const n of [p.name, ...String(p.alias || '').split(/[、,]/)].map(small).filter(Boolean)) {
+      if (nameKey(p.store) === nameKey(store) && (nameKey(n) === nameKey(small(name)) || nameKey(words[0]) === nameKey(n))) return 'yes';
+      if (nameKey(small(name)).startsWith(nameKey(n))) hit = 'ask';
+    }
+    return hit;
+  }
   // CSVの名前から店舗を当てる。CSVの半分より多くがその店舗の人で、その店舗の人の半分以上がCSVにいるときだけ店舗名を返す
   // (2店舗で働く人がいるだけの、別の店舗のCSVを取り違えない)
   function guessStore(names, people) {
@@ -136,7 +147,7 @@
     return d.toISOString().slice(0, 7);
   }
 
-  const api = { cleanStaff, guessStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, SB_FREE, nameKey, parseNum };
+  const api = { skipOf, cleanStaff, guessStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, SB_FREE, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api;
   else {
     root.Shared = api;
