@@ -118,3 +118,29 @@ test('業務委託が多い店舗のCSVは、名簿といちばん多く合う�
   assert.equal(X.mostStore(['見本 太郎', '例 四'], staff), '');  // 1人ずつでは決めない
   assert.equal(X.mostStore(['外 一'], staff), '');
 });
+test('給料を出している月は、25日から今月になる', () => {
+  for (const [d, m] of [['2026-12-31', '2026-12'], ['2027-01-24', '2026-12'], ['2027-01-25', '2027-01'], ['2027-03-31', '2027-03'], ['2027-03-01', '2027-02']]) assert.equal(X.workMonth(new Date(`${d}T12:00:00`)), m);
+});
+test('端末に残っている行を、変わった名簿に合わせる', () => {
+  const blank = () => ({ store: '', name: '', rank: '', role: '', multi: '', alias: '', family: '', base: '' });
+  const row = o => ({ ...blank(), ...o }), man = o => X.cleanStaff([{ store: 'A店', ...o }])[0], see = r => [r.store, r.name, r.rank, r.role, r.multi].join('/');
+  const rows = [row({ store: 'A店', name: 'x', rank: '上', nom: '100', roleSales: '900' }), row({ store: 'A店', name: 'y', rank: '上' })];
+  const people = [man({ name: 'x', rank: '下' }), man({ name: 'y', rank: '上' })];
+  assert.deepEqual(X.align(rows, people, blank), ['xのランク 上→下']);
+  assert.equal(rows[0].nom, '100');
+  rows[0].rank = '特'; rows[1].role = '長'; // 画面で選び直した分は、名簿が変わらない限り残る
+  assert.deepEqual(X.align(rows, people, blank), []);
+  assert.deepEqual(X.align(rows, [people[0], man({ name: 'y', rank: '中' })], blank), ['yのランク 上→中', 'yの役職 長→なし']);
+  assert.equal(rows[0].rank, '特');
+  // 2店舗で働く人の所属店舗が変わった: 前の店舗の行は売上だけにし、新しい所属店舗の行で手当を出す
+  const two = [rows[0], row({ store: 'B店', name: 'z', rank: '上', role: '副', multi: 'yes', nom: '50', late: '1' })], z = man({ name: 'z', rank: '上', role: '副', multi: 'yes' });
+  assert.deepEqual(X.align(two, [z], blank), ['zの所属店舗 B店→A店(副)']);
+  assert.deepEqual(two.slice(1).map(see), ['B店/z/上//', 'A店/z/上/副/yes']);
+  assert.deepEqual([two[1].nom, two[1].late, two[2].nom, two[2].roleSales], ['50', '1', '0', '900']);
+  assert.deepEqual(X.align(two, [z], blank), []); assert.equal(two.length, 3);
+  // 名簿に増えた2店舗の人は、所属店舗の売上がもうあるときだけ足す
+  const one = [rows[0]]; assert.deepEqual(X.align(one, [z], blank), ['z(副)をA店に追加']); assert.equal(see(one[1]), 'A店/z/上/副/yes');
+  const none = [row({ store: 'A店', name: 'x', rank: '上' })]; X.align(none, [z], blank); assert.equal(none.length, 1);
+  // 計算に入れない人と、ランクのない人は変えない
+  const off = [row({ store: 'A店', name: 'q', rank: '上' })]; assert.deepEqual(X.align(off, [man({ name: 'q', rank: '下', skip: 'yes' }), man({ name: 'q' })], blank), []);
+});

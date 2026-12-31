@@ -121,6 +121,40 @@
     });
   }
 
+  // 給料を出している月: 25日以降は今月、それより前は先月
+  function workMonth(d = new Date()) {
+    const m = new Date(d.getFullYear(), d.getMonth() - (d.getDate() < 25 ? 1 : 0), 1);
+    return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  // 端末に残っている行を、名簿に合わせる。名簿が前と変わった人だけを直すので、画面で選び直したランクや役職は、名簿が変わらない限り残る
+  // 行の base に、最後に合わせた名簿の内容を覚える。戻り値は、直したところの説明
+  function align(rows, people, blankRow) {
+    const notes = [], same = (a, b) => nameKey(a) === nameKey(b), SALES = ['nom', 'free', 'retail', 'holidaySales'];
+    for (const p of people.filter(p => p.skip !== 'yes' && p.rank)) {
+      const mine = rows.filter(r => r.name && same(r.store, p.store) && matches(p, r.name));
+      let r = mine.find(r => same(r.name, p.name)) || mine[0];
+      if (p.multi === 'yes') { // 所属店舗が変わった人: 前の所属店舗の行は、売上を足すだけの行にする
+        const old = rows.filter(x => x.name && x.multi === 'yes' && !same(x.store, p.store) && matches(p, x.name)), near = rows.find(x => same(x.store, p.store) && SALES.some(k => x[k]));
+        for (const x of old) {
+          if (!same(x.name, p.name)) { x.alias = [x.alias, x.name].filter(Boolean).join('、'); x.name = p.name; }
+          x.multi = x.role = '';
+          notes.push(`${p.name}の所属店舗 ${x.store}→${p.store}${p.role ? `(${p.role})` : ''}`);
+        }
+        // 所属店舗の売上がもう入っていれば、売上0円で足す(CSVに名前がなかった人なので)
+        if (!r && !old.length && near) notes.push(`${p.name}${p.role ? `(${p.role})` : ''}を${p.store}に追加`);
+        if (!r && (old.length || near)) rows.push(r = { ...blankRow(), store: p.store, name: p.name, rank: p.rank, role: p.role, alias: p.alias, ...(near ? { nom: '0', free: '0', retail: '0', roleSales: near.roleSales } : {}) });
+      }
+      const base = [p.rank, p.role, p.multi, p.family].join('|');
+      if (!r || r.base === base) continue;
+      for (const [k, label] of [['rank', 'ランク'], ['role', '役職']]) if (r[k] !== p[k]) { if (r[k] || k === 'role') notes.push(`${p.name}の${label} ${r[k] || 'なし'}→${p[k] || 'なし'}`); r[k] = p[k]; }
+      if (p.multi === 'yes') r.multi = 'yes'; // 画面で「合算する」を選んだ分は消さない
+      if (p.family) r.family = p.family;
+      r.base = base;
+    }
+    return notes;
+  }
+
   // 専用リンク: ルールを URL の # の後ろに付けて渡す(# の後ろは、ページを開くときにサーバーへ送られない)
   const toLink = months => '#rules=' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(Object.fromEntries(Object.entries(months).map(([k, m]) => [k, m.rules])))))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   function fromLink(hash) { // 読めなければ null
@@ -257,7 +291,7 @@
   const report = (r, c) => ({ store: r.store, name: r.name, alias: r.alias || '', rank: r.rank, role: r.role || '', nom: c.nom, free: c.free, retail: c.retail, lifeSales: c.lifeSales,
     holidaySales: c.isComm ? 0 : c.holidaySales, roleSales: r.role ? c.roleSales : 0, ...Object.fromEntries(['late', 'early', 'absent'].map(k => [k, parseNum(r[k]) || 0])), family: c.family, trip: c.trip, adj: c.adj, total: c.total });
 
-  const api = { PACK, mail, mailer, report, fromLifekarte, shopOf, whoIs, matches, skipOf, cleanStaff, guessStore, mostStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, fromPasted, SB_FREE, nameKey, parseNum };
+  const api = { PACK, mail, mailer, report, fromLifekarte, shopOf, whoIs, matches, skipOf, cleanStaff, guessStore, mostStore, align, workMonth, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, fromPasted, SB_FREE, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api;
   else {
     root.Shared = api;
@@ -276,8 +310,10 @@
     try { root.PAYROLL_STAFF = cleanStaff(JSON.parse(localStorage.getItem(STAFF))); } catch { root.PAYROLL_STAFF = []; }
     try { root.PAYROLL_SEND = JSON.parse(localStorage.getItem(SEND)); } catch {}
     const rulesOnly = () => open('rules.enc').then(t => t.startsWith('{') ? JSON.parse(t) : { link: t });
-    const load = /staff\.html$/.test(location.pathname) ? rulesOnly : () => open('manager.enc').then(JSON.parse).catch(() => rulesOnly().then(({ link }) => ({ link })));
-    if (k && !root.PAYROLL_DATA) load().then(({ link, staff, send }) => {
+    const mine = /staff\.html$/.test(location.pathname); // 本人の画面
+    const load = mine ? rulesOnly : () => open('manager.enc').then(JSON.parse).catch(() => rulesOnly().then(({ link }) => ({ link })));
+    let last = 0;
+    const check = () => { last = Date.now(); load().then(({ link, staff, send }) => {
       const to = JSON.stringify(send || null);
       const names = staff && JSON.stringify(cleanStaff(staff));
       if (!fromLink(link) || (localStorage.getItem(KEY) === link && (!names || localStorage.getItem(STAFF) === names) && (localStorage.getItem(SEND) || 'null') === to)) return;
@@ -285,6 +321,11 @@
       if (names) localStorage.setItem(STAFF, names);
       localStorage.setItem(SEND, to);
       if (localStorage.getItem(KEY) === link) location.reload();
-    }).catch(() => {}); // 圏外や鍵違いのときは、覚えているルールのまま使う
+    }).catch(() => {}); }; // 圏外や鍵違いのときは、覚えているルールのまま使う
+    if (k && !root.PAYROLL_DATA) {
+      check();
+      // 店長用は、開いたままの画面に戻ってきたときも確かめる(入力はそのつど保存しているので、読み込み直しても消えない)
+      if (!mine) document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 6e5) check(); });
+    }
   }
 })(this);
