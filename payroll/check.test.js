@@ -58,3 +58,10 @@ test('③にタイムカードがあるときは、①と②が同じでも食�
   assert.equal(one(rec('本人', { late: 1 }), rec('店長', { late: 1 }), c({ late: 1 }))[5], '✅ 一致');
   assert.equal(one(rec('本人'), rec('店長'), rec('会社', { card: false }))[5], '⏳ タイムカードのフォーム待ち');
 });
+test('2店舗で働く人は、店長2人のメールを足して比べる', () => {
+  const home = x => rec('店長', { role: '副店長', roleSales: 1000, nom: 0, free: 0, retail: 0, total: 402, stores: 1, ...x }), other = x => rec('店長', { role: '副店長', roleSales: 0, nom: 100, free: 20, retail: 0, total: 400, stores: 2, ...x });
+  const me = rec('本人', { role: '副店長', roleSales: 1000, nom: 100, free: 20, retail: 0, total: 402 }), co = { ...me, from: '会社' };
+  assert.equal(one(me, home(), other(), co)[5], '✅ 一致'); assert.equal(one(me, other(), home(), co)[5], '✅ 一致');
+  assert.match(one(me, home(), other({ nom: 90 }), co)[6], /指名売上/);
+  assert.equal(one(me, other(), rec('店長', { role: '副店長', roleSales: 1000, nom: 100, free: 20, retail: 0, total: 402, stores: 2 }), co)[5], '✅ 一致'); // 1人の店長が2店舗とも入れたら、足さない
+});
