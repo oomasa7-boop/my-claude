@@ -121,6 +121,24 @@ test('業務委託が多い店舗のCSVは、名簿といちばん多く合う�
   const five = X.cleanStaff(['a', 'b', 'c', 'd', 'e'].map(name => ({ store: 'C店', name })));
   assert.equal(X.mostStore(['a', 'b', 'x', 'y'], five), ''); assert.equal(X.mostStore(['a', 'b', 'c', 'x', 'y'], five), 'C店');
 });
+test('別の店舗のCSVが混ざった店舗を元に戻す', () => {
+  const people = X.cleanStaff([...'abcde'].map(name => ({ store: 'C店', name, rank: '上' })));
+  const R = (name, nom, o = {}) => ({ store: 'C店', name, rank: '', nom: String(nom), free: '0', retail: '0', holidaySales: '', roleSales: '100', late: '', ...o });
+  const team = sales => [...'abcde'].map((n, i) => R(n, sales[i], { rank: '上', late: n === 'a' ? '1' : '' }));
+  // 別の店舗のCSVだけが入った: 知らない人のほうが、売上のある名簿の人より多い
+  let rows = [...team([0, 0, 0, 0, 30]), R('x', 40), R('y', 30)];
+  assert.deepEqual(X.unmix(rows, people), [{ store: 'C店', names: ['x', 'y'] }]);
+  assert.deepEqual(rows.map(r => r.name + r.nom + r.free + r.roleSales), [...'abcde']); assert.equal(rows[0].late, '1'); // 遅刻などの入力は残す
+  // 正しいCSVの後に別の店舗のCSVが入った: 全員の技術売上が、店の技術売上を超える
+  rows = [...team([200, 100, 50, 10, 30]), R('x', 70)];
+  assert.equal(X.unmix(rows, people).length, 1); assert.equal(rows.length, 5);
+  // はじめての人がいるだけ、画面で足してランクを選んだ人、まだ売上がない月、名簿のない店舗は変えない
+  for (const same of [[...team([40, 20, 10, 5, 5]), R('x', 20)], [...team([0, 0, 0, 0, 30]), R('x', 40, { rank: '上' }), R('y', 30, { rank: '上' })],
+    [...team(['', '', '', '', '']), R('x', '', { free: '', retail: '' })], [R('x', 900, { store: 'D店' }), R('y', 900, { store: 'D店' })]]) {
+    const was = structuredClone(same); assert.deepEqual(X.unmix(same, people), []); assert.deepEqual(same, was);
+  }
+  assert.deepEqual(X.strays([R('a', 1), R('x', 1), R('y', 1, { rank: '上' }), R('z', 1, { store: 'D店' })], people).map(r => r.name), ['x']);
+});
 test('給料を出している月は、25日から今月になる', () => {
   for (const [d, m] of [['2026-12-31', '2026-12'], ['2027-01-24', '2026-12'], ['2027-01-25', '2027-01'], ['2027-03-31', '2027-03'], ['2027-03-01', '2027-02']]) assert.equal(X.workMonth(new Date(`${d}T12:00:00`)), m);
 });

@@ -260,6 +260,24 @@
     const [a, b] = [...n].sort((x, y) => y[1] - x[1]);
     return a && a[1] >= 2 && a[1] >= 2 * (b?.[1] || 0) && a[1] * 2 >= people.filter(p => p.store === a[0]).length ? a[0] : '';
   }
+  // 名簿のある店舗に、名簿になくランクもないまま入っている行(はじめての人か、別の店舗のCSVをまちがえて入れたときの人)
+  const strays = (rows, people) => rows.filter(r => r.name && !r.rank && people.some(p => nameKey(p.store) === nameKey(r.store))
+    && !people.some(p => (p.multi === 'yes' || nameKey(p.store) === nameKey(r.store)) && matches(p, r.name)));
+  // 前の版が別の店舗のCSVを混ぜてしまった店舗から、その人たちを外す。同じ名前の人の売上も別の店舗の数字に変わっているので、その店舗の売上は消して入れ直してもらう
+  // はじめての人がいるだけの店舗は変えない: 知らない人のほうが売上のある名簿の人より多いか、全員の技術売上が店の技術売上を超えるときだけ直す
+  function unmix(rows, people) {
+    const SALES = ['nom', 'free', 'retail', 'holidaySales'], num = (r, k) => parseNum(r[k]) || 0, fixed = [];
+    for (const key of new Set(strays(rows, people).map(r => nameKey(r.store)))) {
+      const here = rows.filter(r => nameKey(r.store) === key), odd = strays(here, people), rest = here.filter(r => !odd.includes(r));
+      if (!odd.some(r => SALES.some(k => num(r, k)))) continue;
+      const tech = here.reduce((n, r) => n + num(r, 'nom') + num(r, 'free'), 0), shop = Math.max(...here.map(r => num(r, 'roleSales')));
+      if (odd.length <= rest.filter(r => SALES.some(k => num(r, k))).length && tech <= shop * 1.01) continue;
+      for (const r of odd) rows.splice(rows.indexOf(r), 1);
+      for (const r of rest) for (const k of [...SALES, 'roleSales']) r[k] = '';
+      fixed.push({ store: here[0].store, names: odd.map(r => r.name) });
+    }
+    return fixed;
+  }
   // サロンボードのファイル名の末尾はダウンロードした日時。15日までなら前の月、16日からはその月の売上とみなす
   function guessMonth(fileName) {
     const m = String(fileName).match(/(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{6}(?!\d)/);
@@ -308,7 +326,7 @@
   const report = (r, c) => ({ store: r.store, name: r.name, alias: r.alias || '', rank: r.rank, role: r.role || '', nom: c.nom, free: c.free, retail: c.retail, lifeSales: c.lifeSales,
     holidaySales: c.isComm ? 0 : c.holidaySales, roleSales: r.role ? c.roleSales : 0, ...Object.fromEntries(['late', 'early', 'absent'].map(k => [k, parseNum(r[k]) || 0])), family: c.family, trip: c.trip, adj: c.adj, total: c.total });
 
-  const api = { PACK, mail, mailer, report, fromLifekarte, shopOf, whoIs, matches, skipOf, cleanStaff, guessStore, mostStore, align, byStore, workMonth, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, fromPasted, SB_FREE, nameKey, parseNum };
+  const api = { PACK, mail, mailer, report, fromLifekarte, shopOf, whoIs, matches, skipOf, cleanStaff, guessStore, mostStore, strays, unmix, align, byStore, workMonth, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, fromPasted, SB_FREE, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api;
   else {
     root.Shared = api;
