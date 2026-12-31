@@ -70,6 +70,7 @@ h3 { font-size:14px; margin:12px 0 0; }
 #storeAsk button { margin-top:10px; }
 #pasteOpen { width:100%; margin-top:10px; }
 #pasteBox { margin-top:12px; }
-.company .entry { display:none; }
 #sendBox { margin-top:16px; }
 .big #sendBox label { margin:4px 0 12px; }
+a.button { display:flex; align-items:center; justify-content:center; min-height:44px; padding:9px 10px; border:1px solid var(--line); border-radius:8px; text-decoration:none; cursor:pointer; text-align:center; }
+a.primary.button { border-color:var(--accent); color:var(--panel); }

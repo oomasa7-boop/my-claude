@@ -210,25 +210,52 @@
     return d.toISOString().slice(0, 7);
   }
 
-  // 三重チェックのスプレッドシートへ送る。送り先と合言葉は、暗号化したファイルから読んだものだけを使う
-  async function send(to, month, rows) {
-    let r;
-    try { r = await (await fetch(to.url, { method: 'POST', body: JSON.stringify({ token: to.token, month, rows }) })).json(); }
-    catch { throw new Error('送れたか分かりませんでした。電波を確かめて、もう一度送ってください(2回届いても、最後の分だけを使います)'); }
-    if (!r?.ok) throw new Error(r?.error || '送れませんでした');
+  // 三重チェック: 計算結果を、会社あてのメールにする。送り先と合言葉は、暗号化したファイルから読んだものだけを使う
+  const PACK = ['store', 'name', 'rank', 'role', 'nom', 'free', 'retail', 'lifeSales', 'holidaySales', 'roleSales', 'late', 'early', 'absent', 'family', 'trip', 'adj', 'total'];
+  async function mail(to, { month, rows, title, lines }) {
+    let bytes = new TextEncoder().encode(JSON.stringify([to.token, month, ...rows.map(r => PACK.map(k => r[k] || ''))])), kind = 'j';
+    if (typeof CompressionStream !== 'undefined') { // 人数が多くても、メールの文が長くなりすぎないように縮める
+      bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()); kind = 'z';
+    }
+    const code = kind + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const text = [...lines, '', '下の文字は照らし合わせに使います。消さずに送ってください。', `[[${code}]]`].join('\r\n'), e = encodeURIComponent, subject = `給料チェック ${title}`;
+    return { text: `${subject}\n${text}`, app: `mailto:${to.to}?subject=${e(subject)}&body=${e(text)}`, web: `https://mail.google.com/mail/?view=cm&fs=1&to=${e(to.to)}&su=${e(subject)}&body=${e(text)}` };
+  }
+  // 「会社に送る」を、いまの数字に合わせる。make() はメールの中身か、まだ送れない理由(文字)を返す
+  function mailer(to, { app, web, copy, info }, make) {
+    let turn = 0, last = '', opened = false, why = '', text = '';
+    const go = a => ev => {
+      if (!a.getAttribute('href')) { ev.preventDefault(); info.textContent = why; return; }
+      opened = true; info.textContent = '開いたメールの「送信」を押すと届きます。数字を直したときは、もう一度送ってください。';
+    };
+    app.onclick = go(app); web.onclick = go(web);
+    copy.onclick = async () => {
+      if (!text) { info.textContent = why; return; }
+      try { await navigator.clipboard.writeText(text); opened = true; info.textContent = 'コピーしました。LINEなどに貼って、会社に送ってください。'; } catch { info.textContent = 'コピーできませんでした。Safariか Chromeで開いてください。'; }
+    };
+    return async () => {
+      const got = make(), key = JSON.stringify(got);
+      if (key === last) return;
+      last = key;
+      const my = ++turn;
+      app.removeAttribute('href'); web.removeAttribute('href'); text = '';
+      info.textContent = opened ? '数字が変わりました。もう一度送ってください。' : '';
+      if (typeof got === 'string') { why = got; return; }
+      why = '準備しています。もう一度押してください。';
+      const m = await mail(to, got);
+      if (my === turn) { app.href = m.app; web.href = m.web; text = m.text; }
+    };
   }
   // 計算結果 → 送る1人分。売上は税抜。計算に使わない休日売上や店の売上は0にそろえる
   const report = (r, c) => ({ store: r.store, name: r.name, alias: r.alias || '', rank: r.rank, role: r.role || '', nom: c.nom, free: c.free, retail: c.retail, lifeSales: c.lifeSales,
     holidaySales: c.isComm ? 0 : c.holidaySales, roleSales: r.role ? c.roleSales : 0, ...Object.fromEntries(['late', 'early', 'absent'].map(k => [k, parseNum(r[k]) || 0])), family: c.family, trip: c.trip, adj: c.adj, total: c.total });
 
-  const api = { send, report, fromLifekarte, shopOf, whoIs, matches, skipOf, cleanStaff, guessStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, fromPasted, SB_FREE, nameKey, parseNum };
+  const api = { PACK, mail, mailer, report, fromLifekarte, shopOf, whoIs, matches, skipOf, cleanStaff, guessStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, fromPasted, SB_FREE, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api;
   else {
     root.Shared = api;
     // 専用リンクで一度開けば、その端末ではルールを覚えておく
-    // 会社用(③)は、同じ端末で店長用を開いても混ざらないように、別に覚える
-    const COMPANY = root.PAYROLL_COMPANY = /index\.html$|\/$/.test(location.pathname) && location.search === '?check', P = root.PAYROLL_STORE = COMPANY ? 'payroll.check.' : 'payroll.';
-    const KEY = P + 'rules', SEND = P + 'send', linked = fromLink(location.hash);
+    const KEY = 'payroll.rules', SEND = 'payroll.send', linked = fromLink(location.hash);
     try {
       if (linked) localStorage.setItem(KEY, toLink(linked));
       root.PAYROLL_LINK = linked || fromLink(localStorage.getItem(KEY));
@@ -236,14 +263,13 @@
     // 鍵を覚えておき、開くたびに最新のルールを確かめる(変わったときだけ読み込み直す)
     const inUrl = location.hash.match(/^#k=([\w-]{16,})$/)?.[1];
     let k = inUrl;
-    try { if (inUrl) localStorage.setItem(P + 'key', inUrl); else if (linked) localStorage.removeItem(P + 'key'); else k = localStorage.getItem(P + 'key'); } catch {}
+    try { if (inUrl) localStorage.setItem('payroll.key', inUrl); else if (linked) localStorage.removeItem('payroll.key'); else k = localStorage.getItem('payroll.key'); } catch {}
     // 店長用の画面は、店長専用の鍵なら manager.enc(ルールと名簿)を読む。スタッフの鍵では名簿は読めない
-    const STAFF = P + 'staff', open = f => fetch(f, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => decrypt(t, k));
+    const STAFF = 'payroll.staff', open = f => fetch(f, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => decrypt(t, k));
     try { root.PAYROLL_STAFF = cleanStaff(JSON.parse(localStorage.getItem(STAFF))); } catch { root.PAYROLL_STAFF = []; }
     try { root.PAYROLL_SEND = JSON.parse(localStorage.getItem(SEND)); } catch {}
     const rulesOnly = () => open('rules.enc').then(t => t.startsWith('{') ? JSON.parse(t) : { link: t });
-    const load = /staff\.html$/.test(location.pathname) ? rulesOnly
-      : COMPANY ? () => open('company.enc').then(JSON.parse) : () => open('manager.enc').then(JSON.parse).catch(() => rulesOnly().then(({ link }) => ({ link })));
+    const load = /staff\.html$/.test(location.pathname) ? rulesOnly : () => open('manager.enc').then(JSON.parse).catch(() => rulesOnly().then(({ link }) => ({ link })));
     if (k && !root.PAYROLL_DATA) load().then(({ link, staff, send }) => {
       const to = JSON.stringify(send || null);
       const names = staff && JSON.stringify(cleanStaff(staff));
