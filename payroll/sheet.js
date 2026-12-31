@@ -45,9 +45,10 @@ function compare(records, month) {
   }
   const show = (k, v) => TEXTS.includes(k) ? v || 'なし' : COUNTS.includes(k) ? `${v}回` : `${Number(v).toLocaleString('ja-JP')}円`;
   const diff = (a, b, marks, keys) => a && b ? keys.filter(k => k === 'rank' || k === 'role' ? nameKey(a[k]) !== nameKey(b[k]) : a[k] !== b[k]).map(k => `${LABEL[k]}(${marks[0]}${show(k, a[k])} ${marks[1]}${show(k, b[k])})`) : [];
+  const keys = c => c && c.lifeSales ? [...FROM_SALES, 'lifeSales'] : FROM_SALES; // ライフカルテは、③に入っているときだけ比べる
   return [...people.values(), ...lost].map(p => {
     const { 本人: a, 店長: b, 会社: c } = p;
-    const diffs = [...diff(a, b, '①②', Object.keys(LABEL)), ...diff(b, c, '②③', FROM_SALES), ...(!b ? diff(a, c, '①③', FROM_SALES) : [])];
+    const diffs = [...diff(a, b, '①②', Object.keys(LABEL)), ...diff(b, c, '②③', keys(c)), ...(!b ? diff(a, c, '①③', keys(c)) : [])];
     if (a && b && a.total !== b.total && !diffs.length) diffs.push('計算ルールの版が違うかもしれません。画面を開き直して送り直してください');
     const wait = [['本人', a], ['店長', b], ['会社', c]].filter(x => !x[1]).map(x => x[0]);
     const result = p.why || diffs.length ? '⚠️ 確認' : wait.length ? `⏳ ${wait.join('・')}待ち` : '✅ 一致';

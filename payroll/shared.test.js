@@ -93,3 +93,22 @@ test('売上集計の画面をコピーした文字を、区切りが違って�
   assert.throws(() => X.fromPasted('こんにちは'), /見つかりません/);
   const cut = X.fromPasted(make('\t').split('店舗全体')[0]); assert.throws(() => X.fromSalonBoard(X.parseCsv(cut.csv)), /店舗全体/);
 });
+
+test('ライフカルテのスタッフ別売上を、コピーした文字から読む', () => {
+  const H = 'スタッフのログインID\nスタッフ名\n店舗コード\n店舗名\n注文数\n商品代金（税抜）\n利用ポイント（税抜）\n利用クーポン（税抜）\nキャンペーン適用（税抜）\nポイント、クーポン利用/キャンペーン適用後\u3000商品金額（税抜き）\n送料（税抜）\n代引手数料（税抜）\n消費税\n合計金額\n';
+  const row = (id, name, shop, n) => [id, name, '1', shop, '1', n.toLocaleString('ja-JP'), 0, 0, 0, n.toLocaleString('ja-JP'), 0, 0, n / 10, (n * 1.1).toLocaleString('ja-JP')].join('\n') + '\n';
+  const page = (rows, to = '2030/04/30', n = rows.length, from = '2030/04/01') => `EC用スタッフ別売上\n注文日\n${from}\n～\n${to}\n全 ${n} 件中 1 ～ ${n} 件を表示\n1\n${H}${rows.join('')}全 ${n} 件中 1 ～ ${n} 件を表示`;
+  const A = row('hana', '見本花子', 'A店', 12000), B = row('-', '指定なし', 'A店', 2000), may = new Date(2030, 4, 1);
+  assert.deepEqual(X.fromLifekarte(page([A, B]), may), { month: '2030-04', open: false, all: false, list: [{ id: 'hana', name: '見本花子', shop: 'A店', amount: 12000 }, { id: '-', name: '指定なし', shop: 'A店', amount: 2000 }] });
+  assert.equal(X.fromLifekarte(page([A], ''), new Date(2030, 3, 20)).open, true);
+  assert.throws(() => X.fromLifekarte(page([A], ''), may), /月末/); assert.throws(() => X.fromLifekarte(page([A], '2030/05/01'), may), /月末/); assert.throws(() => X.fromLifekarte(page([A], '2030/04/30', 1, '2030/04/02'), may), /月末/);
+  assert.throws(() => X.fromLifekarte(page([A], '2030/04/30', 51), may), /51件/);
+  assert.throws(() => X.fromLifekarte(page([A]).replace('送料（税抜）\n', ''), may), /列/); assert.throws(() => X.fromLifekarte(page([A]).replace('13,200', '13,201'), may), /見本花子/);
+  assert.throws(() => X.fromLifekarte('EC用スタッフ別売上 該当の売上はございません'), /0件/); assert.equal(X.fromLifekarte('スタイリスト名'), null);
+});
+test('ライフカルテの店舗と人を、名簿に結び付ける', () => {
+  assert.equal(X.shopOf(['見本', '見本A'], '見本 A店'), '見本A'); assert.equal(X.shopOf(['見本'], '別の店'), '');
+  const P = (name, alias = '') => ({ name, alias }), who = (people, name, id = 'x') => X.whoIs(people, { id, name })?.name;
+  assert.equal(who([P('HANA'), P('MOHANA')], '花子', 'hana'), 'HANA'); assert.equal(who([P('宮ケ原')], '宮ヶ原太郎'), '宮ケ原');
+  assert.equal(who([P('山田'), P('川田')], '山田花子'), '山田'); assert.equal(who([P('山田'), P('山田花')], '山田花子'), undefined); assert.equal(who([P('HANA')], 'hanako'), undefined);
+});

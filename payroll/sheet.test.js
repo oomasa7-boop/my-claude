@@ -25,6 +25,8 @@ test('違う項目を、だれの数字がいくつかまで出す', () => {
   assert.match(one(rec('本人', { nom: 2000 }), rec('会社'))[6], /①2,000円 ③1,000円/); // 店長がまだでも、本人と会社を比べる
   const ok = one(rec('本人', { late: 1, total: 400 }), rec('店長', { late: 1, total: 400 }), rec('会社')); // CSVに出ない項目は③と比べない
   assert.equal(ok[5], '✅ 一致'); assert.match(ok[6], /③は/);
+  assert.equal(one(rec('本人'), rec('店長'), rec('会社', { lifeSales: 9 }))[6].split('\n')[0], 'ライフカルテ(②0円 ③9円)');
+  assert.equal(one(rec('本人', { lifeSales: 9 }), rec('店長', { lifeSales: 9 }), rec('会社'))[5], '✅ 一致'); // ③がまだ貼っていないときは比べない
   assert.match(one(rec('本人', { total: 1 }), rec('店長'), rec('会社'))[6], /計算ルール/);
 });
 test('送り直したら最後の分を使い、名字と名前・別名でも同じ人と分かる', () => {

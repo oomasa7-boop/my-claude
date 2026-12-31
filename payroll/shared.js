@@ -152,6 +152,38 @@
   const names = p => [p.name, ...String(p.alias || '').split(/[、,]/)].map(n => nameKey(small(n))).filter(Boolean);
   const matches = (p, name) => names(p).some(n => n === nameKey(small(name)) || n === nameKey(small(name).split(/\s+/)[0]));
   // 計算に入れない人か。店舗と名前が合えば 'yes'、名簿の人だけを計算する店舗(only)の名簿にいない人なら 'other'、名前が似ているだけなら 'ask'
+  // ライフカルテの「EC用スタッフ別売上」をコピーした文字 → { month, open, all, list: [{ id, name, shop, amount(税抜・値引き後) }] }。ほかの表なら null
+  const EC = ['スタッフのログインID', 'スタッフ名', '店舗コード', '店舗名', '注文数', '商品代金(税抜)', '利用ポイント(税抜)', '利用クーポン(税抜)', 'キャンペーン適用(税抜)', 'ポイント、クーポン利用/キャンペーン適用後商品金額(税抜き)', '送料(税抜)', '代引手数料(税抜)', '消費税', '合計金額'].map(h => nameKey(h));
+  function fromLifekarte(text, today = new Date()) {
+    const plain = String(text).normalize('NFKC');
+    if (!plain.includes('スタッフのログインID') && !plain.includes('EC用スタッフ別売上')) return null;
+    const cells = plain.split(/[\t\r\n]/).map(c => c.trim()).filter(Boolean), at = cells.findIndex(c => nameKey(c) === EC[0]);
+    if (at < 0) throw new Error('ライフカルテの売上が0件でした。店舗と注文日を選んで、検索してからコピーしてください');
+    if (EC.some((h, i) => nameKey(cells[at + i] || '') !== h)) throw new Error('ライフカルテの表の列が足りません。「表示設定」で全部の列を出してからコピーしてください');
+    const list = [], num = c => /^-?\d[\d,]*$/.test(c || '') ? Number(c.replace(/,/g, '')) : NaN;
+    for (let i = at + EC.length; i < cells.length && !/^全\s*\d+\s*件/.test(cells[i]); i += EC.length) {
+      const r = cells.slice(i, i + EC.length), n = r.slice(4).map(num);
+      if (r.length < EC.length || !/^\d+$/.test(r[2]) || n.some(Number.isNaN) || n[5] + n[6] + n[7] + n[8] !== n[9]) throw new Error(`ライフカルテの「${r[1] || '名前なし'}」の行を読めませんでした。表を全部コピーし直してください`);
+      list.push({ id: r[0], name: r[1], shop: r[3], amount: n[1] });
+    }
+    const count = plain.match(/全\s*(\d+)\s*件中/);
+    if (!list.length || (count && +count[1] !== list.length)) throw new Error(`ライフカルテは${count ? count[1] : 0}件あるのに、${list.length}件しか読めませんでした。「表示件数」を増やして、全部コピーしてください`);
+    // 注文日: 1日からその月の中まで。終わりの日が空なら、まだその月のうちだけ使える
+    const p = plain.match(/注文日\s*(\d{4})\/(\d{2})\/(\d{2})\s*[~〜]\s*(?:(\d{4})\/(\d{2})\/(\d{2}))?/), last = p && new Date(+p[1], +p[2], 0).getDate();
+    if (p) {
+      const now = today.getFullYear() === +p[1] && today.getMonth() + 1 === +p[2];
+      if (p[3] !== '01' || (p[4] ? p[4] !== p[1] || p[5] !== p[2] : !now)) throw new Error('ライフカルテの注文日を、1日から月末までにして、検索し直してください');
+    }
+    return { month: p ? `${p[1]}-${p[2]}` : '', open: !!p && +p[6] !== last, all: new Set(list.map(x => x.shop)).size > 1, list };
+  }
+  // ライフカルテの店舗名(後ろに「店」や地名が付く)に当たる店舗。長く合うものを選ぶ
+  const shopOf = (stores, shop) => [...stores].filter(s => s && nameKey(shop).startsWith(nameKey(s))).sort((a, b) => b.length - a.length)[0] || '';
+  // 表示名・ログインID・名字で、だれの売上かを決める。1人に決まらなければ undefined
+  function whoIs(people, { id, name }) {
+    const key = s => nameKey(s).replace(/ヶ/g, 'ケ'), one = f => { const hit = people.filter(f); return hit.length === 1 ? hit[0] : undefined; };
+    return one(p => matches(p, name) || names(p).includes(nameKey(id)))
+      || one(p => names(p).some(n => n.length > 1 && /[^\x00-\x7f]/.test(n) && key(name).startsWith(key(n))));
+  }
   function skipOf(staff, store, name) {
     const here = staff.filter(p => nameKey(p.store) === nameKey(store)), hit = here.find(p => matches(p, name));
     if (hit) return hit.skip === 'yes' ? 'yes' : '';
@@ -189,7 +221,7 @@
   const report = (r, c) => ({ store: r.store, name: r.name, alias: r.alias || '', rank: r.rank, role: r.role || '', nom: c.nom, free: c.free, retail: c.retail, lifeSales: c.lifeSales,
     holidaySales: c.isComm ? 0 : c.holidaySales, roleSales: r.role ? c.roleSales : 0, ...Object.fromEntries(['late', 'early', 'absent'].map(k => [k, parseNum(r[k]) || 0])), family: c.family, trip: c.trip, adj: c.adj, total: c.total });
 
-  const api = { send, report, matches, skipOf, cleanStaff, guessStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, fromPasted, SB_FREE, nameKey, parseNum };
+  const api = { send, report, fromLifekarte, shopOf, whoIs, matches, skipOf, cleanStaff, guessStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, fromPasted, SB_FREE, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api;
   else {
     root.Shared = api;
