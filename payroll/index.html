@@ -133,6 +133,7 @@ function openMonth() {
   if (!cur.rows.length) cur.rows.push(blankRow());
   // 給料を出している月から先は、名簿の変更を入力済みの行にも入れる。終わった月は変えない
   const fixed = ym >= Shared.workMonth() ? Shared.align(cur.rows, window.PAYROLL_STAFF || [], blankRow) : [];
+  cur.rows = Shared.byStore(cur.rows);
   $('month').value = ym;
   $('monthName').textContent = `${+ym.slice(0, 4)}年${+ym.slice(5)}月分`;
   render();
@@ -226,7 +227,7 @@ function update() {
     tr.querySelector('.store').textContent = own.store;
     [...tr.querySelectorAll('select, input')].forEach((e, n) => e.ariaLabel = `${who} ${['ランク', '役職', '遅刻', '早退', '欠勤', 'ライフカルテ'][n]}`);
     if (into !== null) {
-      const to = `${cur.rows[into].store || '所属店舗'}に合算`;
+      const home = cur.rows[into], to = `${home.store || '所属店舗'}${home.role ? `(${home.role})` : ''}に合算`;
       tr.lastChild.replaceChildren(to); box.replaceChildren(line(to, ''));
       return;
     }
@@ -378,6 +379,7 @@ async function load(f, store) {
     for (const [r, s] of sums) Object.assign(r, { store, nom: put(s.nom), free: put(s.free), retail: put(s.retail), roleSales: put(sb.storeTech), ...(s.holidaySales ? { holidaySales: put(s.holidaySales) } : {}) });
     for (const r of cur.rows) if (r.store.trim() && here(r)) r.roleSales = put(sb.storeTech); // 役職手当は店の売上で決まるので、CSVに名前がない人の分も新しくする
     Shared.align(cur.rows, crew, blankRow); // いま足した人を「名簿に合わせた」と覚える
+    cur.rows = Shared.byStore(cur.rows);
     const rest = [...new Set([...missing.filter(p => !zero.includes(p)).map(p => p.name), ...cur.rows.filter(r => !sums.has(r) && here(r)).map(r => r.name || '(名前なし)')])];
     const noRank = Shared.combine(cur.rows).filter((m, i) => m.into === null && sums.has(cur.rows[i]) && !cur.rows[i].rank).length; // 所属店舗に合算する行は、ランクがいらない
     const skipped = staff.filter(s => plan.get(s) === 'skip').map(s => s.name);
