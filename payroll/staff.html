@@ -60,7 +60,7 @@
     <div id="result"></div>
     <div id="sendBox" hidden>
       <h2 id="sendTitle"></h2>
-      <div class="pair"><label>店舗(所属)<select id="myStore"></select></label><label>名前<input id="myName" autocomplete="off" placeholder="サロンボードの名前"></label></div>
+      <label>店舗(所属)<select id="myStore"></select></label><label>名前<input id="myName" autocomplete="off" placeholder="サロンボードの名前"></label>
       <a id="send" class="primary button">会社に送る(メールが開きます)</a>
       <p id="sendInfo" class="hint" role="status"></p>
       <details>
@@ -137,15 +137,15 @@ function show() {
   const out = [el('div', { textContent: '給料' }), el('div', { className: 'answer', textContent: yen(c.total) })];
   if (two) out.push(el('div', { className: 'hint', textContent: '2店舗の売上を合計して計算しています' }));
   if (c.isComm) {
-    out.push(line(`指名(税抜) ${yen(c.nom)} × ${c.nomRate}%`, yen(c.nomPay)), line(`フリー(税抜) ${yen(c.free)} × ${c.freeRate}%`, yen(c.freePay)));
+    out.push(line('指名(税抜)', yen(c.nomPay), `${yen(c.nom)} × ${c.nomRate}%`), line('フリー(税抜)', yen(c.freePay), `${yen(c.free)} × ${c.freeRate}%`));
     if (c.useFixed) out.push(line('歩合より保証額のほうが高いので、保証額', yen(c.fixed)));
     else if (c.fixed) out.push(el('div', { className: 'hint', textContent: `保証額 ${yen(c.fixed)} より歩合のほうが高いので、歩合で計算しています` }));
   } else out.push(line('基本給', yen(c.fixed)));
-  for (const [l, v] of [[`${c.lifeSales ? '店販+ライフカルテ' : '店販'}(税抜) ${yen(c.goods)} × ${c.retailRate}%`, c.retailPay], [`${row.role}手当 店の技術 ${yen(c.roleSales)} × ${rules.roles.find(r => r.name === row.role)?.rate}%`, c.rolePay], ['家族手当', c.family], [`休日(税抜) ${yen(c.holidaySales)} × ${rules.holidayRate}%`, c.holiday], ['調整給', c.adj],
-    ['差し引き(遅刻・早退・欠勤)', -c.deduct], ['旅行積立', -c.trip]]) if (v) out.push(line(l, yen(v)));
+  for (const [l, v, how] of [[`${c.lifeSales ? '店販+ライフカルテ' : '店販'}(税抜)`, c.retailPay, `${yen(c.goods)} × ${c.retailRate}%`], [`${row.role}手当 店の技術(税抜)`, c.rolePay, `${yen(c.roleSales)} × ${rules.roles.find(r => r.name === row.role)?.rate}%`], ['家族手当', c.family], ['休日(税抜)', c.holiday, `${yen(c.holidaySales)} × ${rules.holidayRate}%`], ['調整給', c.adj],
+    ['差し引き(遅刻・早退・欠勤)', -c.deduct], ['旅行積立', -c.trip]]) if (v) out.push(line(l, yen(v), how));
   $('result').replaceChildren(...out);
 }
-document.querySelectorAll('[data-k]').forEach(i => { if (i.id !== 'role') i.value = row[i.dataset.k]; i.addEventListener('input', () => { row[i.dataset.k] = i.value; update(); }); });
+document.querySelectorAll('[data-k]').forEach(i => { if (i.id !== 'role') i.value = row[i.dataset.k]; i.addEventListener('input', () => { row[i.dataset.k] = i.value; update(); }); if (!['role', 'adjName', 'late', 'early', 'absent'].includes(i.dataset.k)) money(i); });
 $('two').onchange = update;
 $('rank').onchange = () => { row.rank = $('rank').value; update(); };
 $('more').open = $('two').checked;
