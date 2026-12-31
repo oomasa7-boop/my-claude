@@ -2,7 +2,7 @@
 // 実行: node payroll/check.js 送り先.json メール.json 会社.json
 //   送り先.json: encrypt-rules.js と同じもの / メール.json: [{ at: 受信日時, body: 本文 }](古い順) / 会社.json: company.js が書き出したもの
 // どのファイルも給料を含むので、リポジトリの外に置く
-const zlib = require('zlib'), { PACK } = require('./shared.js');
+const zlib = require('zlib'), { PACK, parseCsv, whoIs } = require('./shared.js');
 const TEXTS = ['store', 'name', 'rank', 'role'];
 const LABEL = { rank: 'ランク', role: '役職', nom: '指名売上', free: 'フリー売上', retail: '店販', lifeSales: 'ライフカルテ', holidaySales: '休日売上', roleSales: '店の売上', late: '遅刻', early: '早退', absent: '欠勤', family: '家族手当', trip: '旅行積立', adj: '調整給' };
 const FROM_SALES = ['rank', 'role', 'nom', 'free', 'retail', 'holidaySales', 'roleSales']; // 会社(③)は売上から分かる項目だけを比べる
@@ -31,6 +31,23 @@ function readMail(body, tokens) {
   });
 }
 
+// タイムカードのフォームの回答(CSV) → その月の、人ごとの回数。同じ人が何回も答えたら、最後の分を使う
+// 月の欄には年がないので、受信日時で見分ける。その月の20日より前の回答は、前の月の分とみなして使わない
+function readCard(text, month, staff) {
+  const [head, ...rows] = parseCsv(text), at = w => head.findIndex(h => h.trim().startsWith(w)), col = { time: at('タイムスタンプ'), month: at('集計対象月'), name: at('スタッフ名'), absent: at('欠勤'), late: at('遅刻'), early: at('早退') };
+  if (Object.values(col).some(i => i < 0)) throw new Error('タイムカードの表の列が違います');
+  const [y, m] = month.split('-').map(Number), from = new Date(y, m - 1, 20), to = new Date(y, m + 1, 15), plain = v => String(v || '').normalize('NFKC').replace(/\s/g, '');
+  const when = r => { const t = String(r[col.time] || '').trim().match(/^(\d{4})\/(\d{1,2})\/(\d{1,2}) (\d{1,2}):(\d{2}):(\d{2})$/); return t ? new Date(t[1], t[2] - 1, t[3], t[4], t[5], t[6]) : null; };
+  const found = new Map(), lost = [];
+  for (const [t, r] of rows.map(r => [when(r), r]).filter(([t, r]) => t && t >= from && t < to && parseInt(plain(r[col.month]), 10) === m).sort((a, b) => a[0] - b[0])) {
+    const name = plain(r[col.name]), who = whoIs(staff, { id: '', name }), n = ['absent', 'late', 'early'].map(k => plain(r[col[k]])).map(v => (/^(なし)?$/.test(v) ? 0 : /^\d{1,2}(回|日)?$/.test(v) ? parseInt(v, 10) : NaN));
+    if (!who) lost.push(`${name}(名簿にない)`);
+    else if (n.some(Number.isNaN)) lost.push(`${name}(回数が読めない)`);
+    else if (who.skip !== 'yes') found.set(who, { absent: n[0], late: n[1], early: n[2] });
+  }
+  return { found, lost, wait: staff.filter(p => p.skip !== 'yes' && !found.has(p)) };
+}
+
 // 記録 → 照合の表。同じ人が何回も送ったら、最後の分を使う
 function compare(records, month) {
   const latest = { 本人: new Map(), 店長: new Map(), 会社: new Map() };
@@ -45,19 +62,20 @@ function compare(records, month) {
   }
   const show = (k, v) => TEXTS.includes(k) ? v || 'なし' : COUNTS.includes(k) ? `${v}回` : `${Number(v).toLocaleString('ja-JP')}円`;
   const diff = (a, b, marks, keys) => a && b ? keys.filter(k => k === 'rank' || k === 'role' ? nameKey(a[k]) !== nameKey(b[k]) : a[k] !== b[k]).map(k => `${LABEL[k]}(${marks[0]}${show(k, a[k])} ${marks[1]}${show(k, b[k])})`) : [];
-  const keys = c => c?.life ? [...FROM_SALES, 'lifeSales'] : FROM_SALES; // ライフカルテは、③でも読み込んだときだけ比べる
+  const keys = c => [...FROM_SALES, ...(c?.life ? ['lifeSales'] : []), ...(c?.card ? COUNTS : [])]; // ライフカルテと遅刻・早退・欠勤は、③でも読み込んだときだけ比べる
   return [...people.values(), ...lost].map(p => {
     const { 本人: a, 店長: b, 会社: c } = p;
     const diffs = [...diff(a, b, '①②', Object.keys(LABEL)), ...diff(b, c, '②③', keys(c)), ...(!b ? diff(a, c, '①③', keys(c)) : [])];
     if (a && b && a.total !== b.total && !diffs.length) diffs.push('計算ルールの版が違うかもしれません。画面を開き直して送り直してください');
     const wait = [['本人', a], ['店長', b], ['会社', c]].filter(x => !x[1]).map(x => x[0]);
+    if (c?.card === false) wait.push('タイムカードのフォーム');
     const result = p.why || diffs.length ? '⚠️ 確認' : wait.length ? `⏳ ${wait.join('・')}待ち` : '✅ 一致';
-    const note = !p.why && !diffs.length && b && c && b.total !== c.total ? ['③は、遅刻・ライフカルテ・手当などを入れる前の金額です'] : [];
+    const note = !p.why && !diffs.length && b && c && b.total !== c.total ? ['③には、ライフカルテや手当など、会社で分からないものが入っていません'] : [];
     return [p.store, p.name, a ? a.total : '', b ? b.total : '', c ? c.total : '', result, [...(p.why ? [p.why] : []), ...diffs, ...note].join('\n'), a ? a.at || '' : ''];
   }).sort((x, y) => String(x[0]).localeCompare(String(y[0]), 'ja') || (y[5][0] === '⚠') - (x[5][0] === '⚠') || String(x[1]).localeCompare(String(y[1]), 'ja'));
 }
 
-module.exports = { readMail, compare };
+module.exports = { readMail, readCard, compare };
 
 if (require.main === module) {
   const fs = require('fs'), [sendFile, mailFile, companyFile] = process.argv.slice(2), read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
