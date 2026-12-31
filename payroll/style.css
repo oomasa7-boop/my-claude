@@ -74,3 +74,5 @@ h3 { font-size:14px; margin:12px 0 0; }
 .big #sendBox label { margin:4px 0 12px; }
 a.button { display:flex; align-items:center; justify-content:center; min-height:44px; padding:9px 10px; border:1px solid var(--line); border-radius:8px; text-decoration:none; cursor:pointer; text-align:center; }
 a.primary.button { border-color:var(--accent); color:var(--panel); }
+#roleBox { border:1px solid var(--accent); border-radius:10px; padding:4px 12px 8px; margin:8px 0; }
+.line span:last-child { white-space:nowrap; }
