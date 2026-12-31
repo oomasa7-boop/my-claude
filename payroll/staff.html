@@ -83,7 +83,7 @@ for (const k of COPIED) row[k] = '';
 let rules, answer = null, toMail = () => {}; // answer: 送れる計算結果
 
 function setup() {
-  rules = Shared.rulesFor(RULES, ym);
+  rules = Shared.rulesFor(RULES, ym) || RULES[Object.keys(RULES).sort()[0]]?.rules; // ルールが始まる前の月は、いちばん古いルールで計算する(送る月はそのまま)
   $('noRules').hidden = !!rules;
   const ranks = (rules?.ranks || []).filter(r => r.name);
   $('rank').replaceChildren(el('option', { value: '', textContent: '選んでください' }), ...ranks.map(r => el('option', { value: r.name, textContent: r.name })));

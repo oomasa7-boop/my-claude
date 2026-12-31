@@ -59,6 +59,15 @@ function joinStores(list) {
   return { ...full, ...Object.fromEntries(['nom', 'free', 'retail', 'lifeSales', 'holidaySales'].map(k => [k, sum(k)])), ...Object.fromEntries(COUNTS.map(k => [k, max(k)])), total: null };
 }
 
+// 本人のメールの月は、送った日で決まる。前の版の画面はルールが始まる前の月をまちがえて次の月にしていたので、受信日時(ISO形式)より先の月なら直す
+function fixMonth(r, at) {
+  if (r.from !== '本人' || !/^\d{4}-\d{2}-\d{2}T/.test(at)) return r;
+  const d = new Date(new Date(at).getTime() + 9 * 3600e3); // 日本時間
+  if (d.getUTCDate() < 25) d.setUTCDate(0);
+  const month = d.toISOString().slice(0, 7);
+  return r.month > month ? { ...r, month } : r;
+}
+
 // 記録 → 照合の表。同じ人が何回も送ったら、最後の分を使う
 function compare(records, month) {
   const latest = { 本人: new Map(), 店長: new Map(), 会社: new Map() };
@@ -90,13 +99,13 @@ function compare(records, month) {
   }).sort((x, y) => String(x[0]).localeCompare(String(y[0]), 'ja') || (y[5][0] === '⚠') - (x[5][0] === '⚠') || String(x[1]).localeCompare(String(y[1]), 'ja'));
 }
 
-module.exports = { readMail, readCard, compare };
+module.exports = { readMail, readCard, fixMonth, compare };
 
 if (require.main === module) {
   const fs = require('fs'), [sendFile, mailFile, companyFile] = process.argv.slice(2), read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
   if (!companyFile) { console.error('使い方: node payroll/check.js 送り先.json メール.json 会社.json'); process.exit(1); }
   const { tokens } = read(sendFile), company = read(companyFile), bad = [];
-  const got = read(mailFile).flatMap(({ at, body }) => { try { return readMail(body, tokens).map(r => ({ ...r, at })); } catch (e) { bad.push(`${at}: ${e.message}`); return []; } });
+  const got = read(mailFile).flatMap(({ at, body }) => { try { return readMail(body, tokens).map(r => ({ ...fixMonth(r, at), at })); } catch (e) { bad.push(`${at}: ${e.message}`); return []; } });
   const table = compare([...got, ...company.rows.map(r => ({ ...r, from: '会社', month: company.month, life: company.life }))], company.month);
   console.log(['店舗', '名前', '①本人', '②店長', '③会社', '結果', '違うところ', '①の受信日時'].join(' | '));
   for (const r of table) console.log(r.map(x => String(x).replace(/\n/g, ' / ')).join(' | '));
