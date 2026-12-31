@@ -30,10 +30,11 @@
     <p class="hint" id="salonInfo">サロンボードの「売上集計」を、1か月分・担当スタイリスト別にしてダウンロードしたCSVを選ぶか、画面の表をコピーして貼ると、全員の給料が出ます。ほかの店舗も続けて選べます。</p>
   </section>
   <section class="panel">
-    <h2>全員の一覧</h2>
-    <p id="ruleNote" class="err" hidden></p>
-    <p class="hint">遅刻・早退・欠勤は回数、ライフカルテは売上を入れると、すぐに計算されます。ほかの手当は、名前を押すと入れられます。</p>
-    <div class="scroll"><table class="list"><thead><tr><th>スタッフ</th><th>ある人だけ入力</th><th>給与合計</th></tr></thead><tbody id="list"></tbody></table></div>
+    <div id="tabs" class="tabs" role="group" aria-label="店舗" hidden></div>
+    <h2 id="shopName"></h2>
+    <p class="hint">名前を押すと、ランク・役職・遅刻・早退・欠勤・ライフカルテを入れられます。</p>
+    <p id="ruleNote" hidden></p>
+    <div id="list"></div>
     <div id="sendBox" hidden>
       <a id="send" class="primary button">会社に送る(メールが開きます)</a>
       <p id="sendInfo" class="hint" role="status"></p>
@@ -49,6 +50,7 @@
   </details>
   <div class="actions">
     <button id="addRow">＋ スタッフを追加</button>
+    <button id="dropShop"></button>
     <button id="csv">CSVに書き出す</button>
     <button id="backup">バックアップを保存</button>
     <button id="restore">ファイルから読み込む</button>
@@ -191,9 +193,13 @@ function renderRows() {
   const names = key => [['', key === 'ranks' ? 'ランクを選択' : '役職なし'], ...cur.rules[key].filter(x => x.name).map(x => [x.name, x.name])];
   const tax = cur.rules.tax === 'in' ? '(税込・円)' : '(税抜・円)';
   // 一覧と1人ずつの欄は同じデータを見ていて、update() の sync で表示をそろえる
-  $('list').replaceChildren(...cur.rows.map((r, i) => el('tr', {},
-    el('td', {}, el('button', { className: 'name', onclick() { $('each').open = true; $('rows').children[i].scrollIntoView({ behavior: 'smooth' }); } }), el('small', { className: 'store' }), select(r, 'rank', '', names('ranks')), select(r, 'role', '', names('roles'))),
-    el('td', {}, el('div', { className: 'entry' }, field(r, 'late', '遅刻'), field(r, 'early', '早退'), field(r, 'absent', '欠勤'), field(r, 'lifeSales', 'ライフカルテ' + tax.replace('・円', '')))), el('td'))));
+  $('list').replaceChildren(...cur.rows.map((r, i) => el('details', { className: 'person', open: !!r.name && !r.rank },
+    el('summary', {}, el('span', { className: 'head' }, el('span', {}, el('strong', { className: 'name' }), el('small')), el('span', { className: 'pay' }))),
+    el('div', { className: 'edit' },
+      el('div', { className: 'pair' }, select(r, 'rank', 'ランク', names('ranks')), select(r, 'role', '役職', names('roles'))),
+      el('div', { className: 'three' }, field(r, 'late', '遅刻(回)'), field(r, 'early', '早退(回)'), field(r, 'absent', '欠勤(回)')),
+      field(r, 'lifeSales', 'ライフカルテの売上' + tax),
+      el('button', { textContent: '売上と計算の内訳を見る', onclick() { $('each').open = true; $('rows').children[i].scrollIntoView({ behavior: 'smooth' }); } })))));
   $('rows').replaceChildren(...cur.rows.map(r => el('section', { className: 'panel' },
     el('div', { className: 'grid' }, field(r, 'store', '店舗', false), field(r, 'name', '名前', false), select(r, 'rank', 'ランク', names('ranks')),
       field(r, 'nom', '指名技術売上' + tax), field(r, 'free', 'フリー技術売上' + tax), field(r, 'retail', '店販売上' + tax)),
@@ -211,34 +217,64 @@ function renderRows() {
       } })),
     el('div', { className: 'result' }))));
 }
-function render() { renderRules(); renderRows(); update(); }
+function render() { renderRules(); renderRows(); regroup(); update(); }
+
+// 店舗ごとに分けて見せる。店舗名を入力している途中で行が消えないように、分け直すのは入力が終わってからにする
+let shop = '', shops = [], shopOfRow = new Map(), dropping = ''; // 見ている店舗、[店舗のキー, 店舗名]、行 → 店舗のキー、「消す」を1回押した店舗
+function regroup() {
+  dropping = '';
+  shopOfRow = new Map(cur.rows.map(r => [r, Shared.nameKey(r.store)]));
+  shops = [...new Map(cur.rows.filter(r => r.store.trim()).map(r => [Shared.nameKey(r.store), r.store.trim()]))];
+  if (!shops.some(([k]) => k === shop)) shop = shops[0]?.[0] || '';
+  $('tabs').hidden = shops.length < 2;
+  $('tabs').replaceChildren(...shops.map(([k]) => el('button', { onclick() { shop = k; dropping = ''; update(); } })));
+}
+// まちがえて入れた店舗を消す。押しまちがえないように、2回押したら消す(アプリ内の表示では、ブラウザの確認画面が出ないことがある)
+$('dropShop').onclick = () => {
+  if (dropping !== shop) { dropping = shop; update(); return; }
+  for (const [k, m] of Object.entries(data)) if (k >= ym) m.rows = m.rows.filter(r => Shared.nameKey(r.store) !== shop); // 先の月に写した分も消す
+  cur.rows = cur.rows.filter(r => Shared.nameKey(r.store) !== shop);
+  if (!cur.rows.length) cur.rows.push(blankRow());
+  render(); changed();
+};
+$('rows').addEventListener('change', e => {
+  const r = cur.rows[[...$('rows').children].findIndex(x => x.contains(e.target))];
+  if (!r || Shared.nameKey(r.store) === shopOfRow.get(r)) return;
+  shop = Shared.nameKey(r.store); regroup(); update();
+});
 
 function line(label, value, cls = '') { return el('div', { className: 'line ' + cls }, el('span', { textContent: label }), el('span', { textContent: value })); }
 function update() {
-  let sum = 0, done = 0;
+  const stats = new Map(shops.map(([k]) => [k, { n: 0, done: 0, sum: 0 }])), none = { n: 0, done: 0, sum: 0 };
   $('stores').replaceChildren(...[...new Set(Object.values(data).flatMap(m => m.rows.map(r => r.store.trim())))].filter(Boolean).map(value => el('option', { value })));
   document.querySelectorAll('#list input, #list select, #rows input, #rows select').forEach(e => e.sync());
   const merged = Shared.combine(cur.rows);
   cur.rows.forEach((own, i) => {
-    const { row: r, into } = merged[i], c = Payroll.calc(cur.rules, r), box = document.querySelectorAll('#rows .result')[i], tr = $('list').children[i];
-    tr.classList.toggle('folded', into !== null);
-    const who = r.name || `${i + 1}人目`;
-    tr.querySelector('.name').textContent = who;
-    tr.querySelector('.store').textContent = own.store;
-    [...tr.querySelectorAll('select, input')].forEach((e, n) => e.ariaLabel = `${who} ${['ランク', '役職', '遅刻', '早退', '欠勤', 'ライフカルテ'][n]}`);
+    const { row: r, into } = merged[i], c = Payroll.calc(cur.rules, r), section = $('rows').children[i], box = section.querySelector('.result'), item = $('list').children[i];
+    const key = shopOfRow.get(own) || shop, at = stats.get(key) || none; // 店舗が空の人は、見ている店舗に出す
+    item.hidden = section.hidden = key !== shop;
+    item.classList.toggle('folded', into !== null);
+    const who = r.name || `${i + 1}人目`, sub = item.querySelector('small'), pay = item.querySelector('.pay');
+    item.querySelector('.name').textContent = who;
+    [...item.querySelectorAll('select, input')].forEach((e, n) => e.ariaLabel = `${who} ${['ランク', '役職', '遅刻', '早退', '欠勤', 'ライフカルテ'][n]}`);
     if (into !== null) {
-      const home = cur.rows[into], shop = home.store || '所属店舗', to = `${shop}に合算`;
-      tr.lastChild.replaceChildren(to, ...(home.role ? [el('div', { textContent: `${shop}で${home.role}` })] : [])); box.replaceChildren(line(to, ''));
+      const home = cur.rows[into], to = `${home.store || '所属店舗'}に合算`;
+      sub.textContent = home.role ? `${home.store || '所属店舗'}で${home.role}` : ''; pay.replaceChildren(to); box.replaceChildren(line(to, ''));
       return;
     }
+    if (FIELDS.some(k => own[k])) at.n++;
     if (r !== own) box.dataset.stores = r.store; else delete box.dataset.stores;
-    tr.lastChild.replaceChildren(...(c.errors.length ? [el('span', { className: 'bad', textContent: '要確認' })] : c.empty ? [r.name && !r.rank ? el('span', { className: 'bad', textContent: 'ランクを選ぶ' }) : '未計算'] :
-      [el('strong', { textContent: yen(c.total) }), ...(c.deduct ? [el('div', { className: 'bad', textContent: yen(-c.deduct) })] : []),
-        ...(c.rolePay ? [el('div', { textContent: `役職 +${yen(c.rolePay)}` })] : r.role && !r.roleSales ? [r !== own && !own.nom ? el('div', { textContent: `役職手当は「${own.store}」の売上で計算` }) : el('div', { className: 'bad', textContent: '店の売上なし' })] : [])]));
+    const ok = !c.errors.length && !c.empty, bad = textContent => el('span', { className: 'bad', textContent });
+    pay.replaceChildren(c.errors.length ? bad('要確認') : c.empty ? (r.name && !r.rank ? bad('ランクを選ぶ') : '未計算') : el('strong', { textContent: yen(c.total) }));
+    const other = cur.rows.filter((x, n) => merged[n].into === i).map(x => x.store).filter(Boolean).join('・');
+    const notes = [[r.rank, r.role].filter(Boolean).join('・'), ok && c.rolePay ? `手当 ${yen(c.rolePay)}` : '', ok && c.lifeSales ? `ライフカルテ ${yen(c.lifeSales)}(税抜)` : '', other ? `${other}の売上も合算` : '',
+      ok && r.role && !c.rolePay && !r.roleSales ? (r !== own && !own.nom ? `役職手当は「${own.store}」の売上で計算` : bad('店の売上なし')) : '',
+      ok && c.deduct ? bad(`減給 ${yen(-c.deduct)}`) : ''].filter(Boolean);
+    sub.replaceChildren(...notes.map(t => el('span', {}, t)));
     if (c.errors.length) box.replaceChildren(...c.errors.map(t => el('div', { className: 'err', textContent: t })));
     else if (c.empty) box.replaceChildren(line(c.empty, ''));
     else {
-      sum += c.total; done++;
+      at.sum += c.total; at.done++;
       box.replaceChildren(...(c.useFixed ? [line(c.isComm ? `最低保証(技術歩合は${yen(c.nomPay + c.freePay)})` : '基本給', yen(c.main))]
         : [line(`指名技術歩合 税抜${yen(c.nom)} × ${c.nomRate}%`, yen(c.nomPay)), line(`フリー技術歩合 税抜${yen(c.free)} × ${c.freeRate}%`, yen(c.freePay))]));
       for (const [label, v] of [[`${c.lifeSales ? '店販+ライフカルテ' : '店販歩合'} 税抜${yen(c.goods)} × ${c.retailRate}%`, c.retailPay], ['役職手当', c.rolePay], ['家族手当', c.family], ['休日手当', c.holiday],
@@ -248,11 +284,22 @@ function update() {
     }
   });
   const early = firstMonth && ym < firstMonth;
+  $('ruleNote').className = noRules(cur.rules) ? 'err' : 'hint';
   $('ruleNote').textContent = noRules(cur.rules) ? '給与ルールを読み込めていません。もらった店長用のリンクで開き直してください。'
-    : early ? `${firstMonth}からの給与ルールで計算しています。${ym}の支払いが前のルールの場合は、金額が変わります。` : '';
+    : early ? `${+firstMonth.slice(0, 4)}年${+firstMonth.slice(5)}月からの給与ルールで計算しています。` : '';
   $('ruleNote').hidden = !$('ruleNote').textContent;
-  $('count').textContent = `給与合計(${done}/${merged.filter(m => m.into === null).length}人)`;
-  $('sum').textContent = yen(sum);
+  const at = stats.get(shop) || none, name = shops.find(([k]) => k === shop)?.[1];
+  shops.forEach(([k, label], i) => {
+    const b = $('tabs').children[i], s = stats.get(k);
+    b.textContent = `${label} ${s.n}人${s.done < s.n ? ' ⚠️' : ''}`; b.ariaPressed = String(k === shop);
+  });
+  $('dropShop').hidden = !name;
+  $('dropShop').className = dropping ? 'bad' : '';
+  $('dropShop').textContent = dropping ? `もう一度押すと「${name}」の${at.n}人を消します` : `「${name}」を消す`;
+  $('shopName').textContent = name ? `${name} ${at.n}人` : '全員の一覧';
+  $('count').textContent = `${shops.length > 1 ? `${name}の` : ''}給与合計(${at.done}/${at.n}人)`;
+  $('sum').textContent = yen(at.sum);
+  $('send').textContent = `会社に送る(${shops.length > 1 ? `${shops.length}店舗まとめて` : 'メールが開きます'})`;
   toMail();
 }
 
@@ -379,7 +426,11 @@ async function load(f, store) {
     for (const [r, s] of sums) Object.assign(r, { store, nom: put(s.nom), free: put(s.free), retail: put(s.retail), roleSales: put(sb.storeTech), ...(s.holidaySales ? { holidaySales: put(s.holidaySales) } : {}) });
     for (const r of cur.rows) if (r.store.trim() && here(r)) r.roleSales = put(sb.storeTech); // 役職手当は店の売上で決まるので、CSVに名前がない人の分も新しくする
     Shared.align(cur.rows, crew, blankRow); // いま足した人を「名簿に合わせた」と覚える
-    cur.rows = Shared.byStore(cur.rows);
+    // 前にちがう店舗のCSVをこの店舗に入れてしまったときの、この店舗にいない人(名簿にもCSVにもなく、ランクもない)を外す
+    const inRoster = ROSTER.some(p => Shared.nameKey(p.store) === Shared.nameKey(store));
+    const stray = cur.rows.filter(r => inRoster && !sums.has(r) && r.store.trim() && here(r) && r.name && !r.rank && !ROSTER.some(p => (p.multi === 'yes' || Shared.nameKey(p.store) === Shared.nameKey(store)) && Shared.matches(p, r.name)));
+    cur.rows = Shared.byStore(cur.rows.filter(r => !stray.includes(r)));
+    shop = Shared.nameKey(store); // いま入れた店舗を見せる
     const rest = [...new Set([...missing.filter(p => !zero.includes(p)).map(p => p.name), ...cur.rows.filter(r => !sums.has(r) && here(r)).map(r => r.name || '(名前なし)')])];
     const noRank = Shared.combine(cur.rows).filter((m, i) => m.into === null && sums.has(cur.rows[i]) && !cur.rows[i].rank).length; // 所属店舗に合算する行は、ランクがいらない
     const skipped = staff.filter(s => plan.get(s) === 'skip').map(s => s.name);
@@ -388,6 +439,7 @@ async function load(f, store) {
       (fixed.length ? `新しい名簿に合わせて直しました: ${fixed.join('、')}。` : '') +
       (noRank ? '' : '全員の給料が出ています。月が違うときは、いちばん上の「月を変える」で選んでから、CSVを選び直してください。') +
       (noRank ? `次に、下の一覧で${noRank}人のランクを選んでください。` : '') +
+      (stray.length ? `この店舗にいない人を外しました: ${stray.map(r => r.name).join('、')}。` : '') +
       (zero.length ? `CSVに見つからず、売上0円で計算した人: ${zero.map(p => p.name).join('、')}(売上があるときは、表示名が違うかもしれません)。` : '') +
       (rest.length ? `CSVに見つからない人: ${rest.join('、')}(表示名が違うかもしれません)。` : '') + (skipped.length ? `計算に入れていない人: ${skipped.join('、')}。` : '');
     render(); changed();

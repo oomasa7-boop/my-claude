@@ -117,6 +117,9 @@ test('業務委託が多い店舗のCSVは、名簿といちばん多く合う�
   assert.equal(X.mostStore(['外 一', '外 二', '外 三', '見本 太郎', '花 子', '例 四'], staff), 'A店');
   assert.equal(X.mostStore(['見本 太郎', '例 四'], staff), '');  // 1人ずつでは決めない
   assert.equal(X.mostStore(['外 一'], staff), '');
+  // 同じ名前の人が2人いても、その店舗の半分より少なければ決めない(別の店舗のCSVかもしれない)
+  const five = X.cleanStaff(['a', 'b', 'c', 'd', 'e'].map(name => ({ store: 'C店', name })));
+  assert.equal(X.mostStore(['a', 'b', 'x', 'y'], five), ''); assert.equal(X.mostStore(['a', 'b', 'c', 'x', 'y'], five), 'C店');
 });
 test('給料を出している月は、25日から今月になる', () => {
   for (const [d, m] of [['2026-12-31', '2026-12'], ['2027-01-24', '2026-12'], ['2027-01-25', '2027-01'], ['2027-03-31', '2027-03'], ['2027-03-01', '2027-02']]) assert.equal(X.workMonth(new Date(`${d}T12:00:00`)), m);

@@ -34,34 +34,29 @@ footer strong { font-size:22px; font-variant-numeric:tabular-nums; }
 .choice input { width:22px; min-height:22px; margin:0; }
 .answer { font-size:36px; font-weight:700; margin:4px 0 10px; font-variant-numeric:tabular-nums; }
 .primary { background:var(--accent); color:var(--panel); border-color:var(--accent); width:100%; font-weight:700; }
-.scroll { overflow-x:auto; }
-table { border-collapse:collapse; width:100%; font-size:14px; font-variant-numeric:tabular-nums; }
-th, td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:right; white-space:nowrap; }
-th:first-child, td:first-child { text-align:left; }
 .bad { color:var(--err); font-weight:700; }
 [hidden] { display:none !important; }
 a { color:var(--accent); }
 .grid > * { min-width:0; }
 input[type=file] { max-width:100%; }
-.list th, .list td { padding:6px 2px; }
-.list td > div { font-size:12px; }
-.list label + label { margin-top:4px; }
-.list input { width:100%; padding:8px 2px; text-align:center; }
-.entry { display:grid; grid-template-columns:repeat(3, 38px); gap:4px 5px; justify-content:center; }
-.list .entry label { margin:0; font-size:12px; text-align:center; }
-.entry label:last-child { grid-column:1 / -1; }
-.list select { width:94px; min-height:36px; padding:4px; font-size:16px; }
-.list .name { border:0; background:none; padding:2px 0; min-height:32px; max-width:94px; overflow:hidden; text-overflow:ellipsis; font-weight:600; text-decoration:underline; }
-.list .store { display:block; color:var(--sub); font-size:12px; max-width:94px; overflow:hidden; text-overflow:ellipsis; }
-.list .store:empty { display:none; }
-.list .folded label, .list .folded td + td input { display:none; }
-@media (max-width:389px) { /* 小さいスマホでも、給与合計まで横に動かさずに見える */
-  .entry { grid-template-columns:repeat(3, 31px); gap:4px; }
-  .list .entry label:last-child { font-size:11px; }
-  .list select { width:88px; }
-  .list .name, .list .store { max-width:88px; }
-  .list td:last-child { font-size:13px; }
-}
+.tabs { display:flex; flex-wrap:wrap; gap:8px 6px; }
+.tabs button { border-radius:22px; padding:6px 12px; font-size:14px; }
+.tabs button[aria-pressed=true] { background:var(--accent); color:var(--panel); border-color:var(--accent); font-weight:700; }
+#shopName { font-size:18px; margin:12px 0 0; }
+.person { border-top:1px solid var(--line); }
+.person:last-child { border-bottom:1px solid var(--line); }
+.person summary { list-style:none; padding:10px 0; }
+.person summary::-webkit-details-marker { display:none; }
+.head { display:grid; grid-template-columns:minmax(0, 1fr) auto 14px; gap:10px; align-items:center; }
+.head::after { content:""; width:8px; height:8px; border:solid var(--sub); border-width:0 2px 2px 0; transform:rotate(-45deg); }
+.person[open] .head::after { transform:rotate(45deg); }
+.head small { display:flex; flex-wrap:wrap; gap:0 10px; color:var(--sub); font-size:13px; line-height:1.5; }
+.pay { font-size:17px; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.edit { display:grid; gap:10px; padding:2px 0 16px; }
+.folded summary { pointer-events:none; }
+.folded .edit { display:none; }
+.folded .head::after { visibility:hidden; }
+.folded .pay { font-size:14px; color:var(--sub); }
 .result[data-stores]::before { content:attr(data-stores) "の合計"; font-size:13px; color:var(--accent); }
 .pair, .three { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 .three { grid-template-columns:1fr 1fr 1fr; }

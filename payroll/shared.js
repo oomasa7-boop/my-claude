@@ -248,12 +248,12 @@
       .filter(x => x.n * 2 > names.length && x.n * 2 >= x.all);
     return hit.length === 1 ? hit[0].store : '';
   }
-  // CSVの名前が、いちばん多く名簿と合う店舗。2人以上合い、次の店舗の2倍以上のときだけ返す
+  // CSVの名前が、いちばん多く名簿と合う店舗。2人以上、その店舗の半分以上が合い、次の店舗の2倍以上のときだけ返す(別の店舗に同じ名前の人がいるだけで決めない)
   function mostStore(names, people) {
     const n = new Map();
     for (const p of people) if (p.store && names.some(x => matches(p, x))) n.set(p.store, (n.get(p.store) || 0) + 1);
     const [a, b] = [...n].sort((x, y) => y[1] - x[1]);
-    return a && a[1] >= 2 && a[1] >= 2 * (b?.[1] || 0) ? a[0] : '';
+    return a && a[1] >= 2 && a[1] >= 2 * (b?.[1] || 0) && a[1] * 2 >= people.filter(p => p.store === a[0]).length ? a[0] : '';
   }
   // サロンボードのファイル名の末尾はダウンロードした日時。15日までなら前の月、16日からはその月の売上とみなす
   function guessMonth(fileName) {
