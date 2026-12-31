@@ -19,7 +19,7 @@
     <input type="file" id="salonFile" hidden>
     <button id="pasteOpen">コピーした表を貼る</button>
     <div id="pasteBox" hidden>
-      <label>サロンボードの「売上集計」のページを全部コピーして、ここに貼ってください<textarea id="paste" rows="3" autocomplete="off" placeholder="ここを長押しして「ペースト」"></textarea></label>
+      <label>サロンボードの「売上集計」か、ライフカルテの「EC用スタッフ別売上」のページを全部コピーして、ここに貼ってください<textarea id="paste" rows="3" autocomplete="off" placeholder="ここを長押しして「ペースト」"></textarea></label>
     </div>
     <p id="salonErr" class="err" role="alert" hidden></p>
     <div id="storeAsk" hidden>
@@ -264,11 +264,39 @@ $('paste').oninput = () => {
   if (!text.trim()) return;
   $('paste').value = ''; $('storeAsk').hidden = $('salonMap').hidden = true; salonErr('');
   let got;
-  try { got = Shared.fromPasted(text); } catch (e) { salonErr(`貼り付けた表を読み込めませんでした。${e.message}。`); return; }
+  try { const life = Shared.fromLifekarte(text); if (life) return putLife(life); got = Shared.fromPasted(text); } catch (e) { salonErr(`貼り付けた表を読み込めませんでした。${e.message}。`); return; }
   $('pasteBox').hidden = true;
   const d = new Date(), stamp = [d.getFullYear(), d.getMonth() + 1, d.getDate(), 0, 0, 0].map(n => String(n).padStart(2, '0')).join('');
   load({ name: `貼り付けた表_${stamp}`, month: got.month, arrayBuffer: async () => new TextEncoder().encode(got.csv).buffer }, '');
 };
+// ライフカルテの売上を、先に入れた売上の人に足す。貼り直したら、その店舗の分は新しい表に合わせる
+function putLife({ month, open, all, list }) {
+  if (month && month !== ym) { ym = month; openMonth(); }
+  const same = (a, b) => Shared.nameKey(a) === Shared.nameKey(b);
+  const shops = [...new Set(cur.rows.filter(r => r.name).map(r => r.store).filter(Boolean))];
+  const mine = list.map(x => ({ ...x, store: Shared.shopOf(new Set([...shops, ...ROSTER.map(p => p.store)]), x.shop) })).filter(x => x.store); // 名簿にない店舗は使わない
+  const ready = mine.filter(x => shops.some(s => same(s, x.store))), wait = [...new Set(mine.filter(x => !ready.includes(x)).map(x => x.store))];
+  if (!ready.length) throw new Error(wait.length ? `先に「${wait.join('、')}」のサロンボードの売上を入れてください` : 'この表に、計算する店舗がありません');
+  const sums = new Map(), none = [], lost = [], skipped = [];
+  for (const x of ready) {
+    const label = `${x.store} ${x.name} ${yen(x.amount)}`;
+    if (x.id === '-') { none.push(label); continue; }
+    const rows = cur.rows.filter(r => r.name && same(r.store, x.store)), off = ROSTER.filter(p => p.skip === 'yes' && same(p.store, x.store));
+    const who = Shared.whoIs([...rows, ...off], x);
+    if (!who) lost.push(label); else if (off.includes(who)) skipped.push(label); else sums.set(who, (sums.get(who) || 0) + x.amount);
+  }
+  const target = r => all || ready.some(x => same(x.store, r.store)), gone = cur.rows.filter(r => r.lifeSales && !sums.has(r) && target(r));
+  for (const r of gone) r.lifeSales = '';
+  for (const [r, n] of sums) r.lifeSales = n ? String(cur.rules.tax === 'in' ? Math.round(n * 1.1) : n) : '';
+  $('pasteBox').hidden = true;
+  render(); changed();
+  $('salonInfo').textContent = `ライフカルテの${ym}の売上(税抜・値引き後)を入れました: ${[...sums].map(([r, n]) => `${r.name} ${yen(n)}`).join('、') || '該当する人なし'}。` +
+    (none.length ? `担当が「指定なし」で、だれにも入れていない売上: ${none.join('、')}。店長に確かめて、担当の人の欄に手で足してください。` : '') +
+    (lost.length ? `だれの分か分からず、入れていない売上: ${lost.join('、')}。` : '') +
+    (gone.length ? `この表にないので、空に戻した人: ${gone.map(r => r.name).join('、')}。` : '') +
+    (skipped.length ? `計算に入れない人: ${skipped.join('、')}。` : '') + (wait.length ? `まだサロンボードの売上がない店舗: ${wait.join('、')}。` : '') +
+    (month ? (open ? 'まだ月末までの表ではありません。月が終わったら、もう一度貼ってください。' : '') : '注文日が分からなかったので、いま開いている月に入れました。');
+}
 let asked = null; // 店舗名を聞いている間のCSV
 const ROSTER = window.PAYROLL_STAFF || [];
 let monthPicked = false; // 月を自分で選んだら、ファイル名からは変えない
@@ -416,7 +444,7 @@ $('file').onchange = async () => {
 const COMPANY = window.PAYROLL_COMPANY, SEND = window.PAYROLL_SEND;
 if (COMPANY) {
   document.title = $('title').textContent = '会社用 給料のチェック';
-  $('listHint').textContent = 'サロンボードの売上だけで計算した金額です。店長とは別に取ったCSVか、コピーした表を使ってください。遅刻・早退・欠勤とライフカルテは、①本人と②店長で照らし合わせます。';
+  $('listHint').textContent = 'サロンボードの売上だけで計算した金額です。店長とは別に取ったCSVか、コピーした表を使ってください。ライフカルテの表も貼れます。遅刻・早退・欠勤は、①本人と②店長で照らし合わせます。';
   document.body.classList.add('company');
 }
 if (SEND?.kind === (COMPANY ? '会社' : '店長')) {
