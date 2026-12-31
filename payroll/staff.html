@@ -18,7 +18,7 @@
       <p class="hint" id="taxNote"></p>
       <div data-comm>
         <h3>総売上</h3>
-        <div class="pair"><label>技術<input data-k="allTech" inputmode="numeric" autocomplete="off"></label><label>オプション<input data-k="allOpt" inputmode="numeric" autocomplete="off"></label></div>
+        <label>技術<input data-k="allTech" inputmode="numeric" autocomplete="off"></label>
         <h3>指名売上</h3>
         <div class="pair"><label>技術<input data-k="nomTech" inputmode="numeric" autocomplete="off"></label><label>オプション<input data-k="nomOpt" inputmode="numeric" autocomplete="off"></label></div>
       </div>
@@ -30,7 +30,8 @@
     <div class="three"><label>遅刻(回)<input data-k="late" inputmode="numeric" autocomplete="off"></label><label>早退(回)<input data-k="early" inputmode="numeric" autocomplete="off"></label><label>欠勤(回)<input data-k="absent" inputmode="numeric" autocomplete="off"></label></div>
     <p class="hint" id="cutNote"></p>
     <details id="more">
-      <summary>役職・手当・2店舗の人だけ</summary>
+      <summary>役職・手当・2店舗・オプションが違う人だけ</summary>
+      <div data-comm><label>総売上のオプション(指名のオプションと違うときだけ)<input data-k="allOpt" inputmode="numeric" autocomplete="off"></label></div>
       <label>役職<select data-k="role" id="role"></select></label>
       <div id="roleBox">
         <h3>所属店舗の「店舗全体」の総売上</h3>
@@ -43,9 +44,10 @@
       <h2>もう1つの店舗の売上</h2>
       <div data-comm>
         <h3>総売上</h3>
-        <div class="pair"><label>技術<input data-k="allTech2" inputmode="numeric" autocomplete="off"></label><label>オプション<input data-k="allOpt2" inputmode="numeric" autocomplete="off"></label></div>
+        <label>技術<input data-k="allTech2" inputmode="numeric" autocomplete="off"></label>
         <h3>指名売上</h3>
         <div class="pair"><label>技術<input data-k="nomTech2" inputmode="numeric" autocomplete="off"></label><label>オプション<input data-k="nomOpt2" inputmode="numeric" autocomplete="off"></label></div>
+        <label>総売上のオプション(指名のオプションと違うときだけ)<input data-k="allOpt2" inputmode="numeric" autocomplete="off"></label>
       </div>
       <h3>商品など</h3>
       <div class="pair"><label>店販<input data-k="retail2" inputmode="numeric" autocomplete="off"></label><label>ライフカルテ<input data-k="lifeSales2" inputmode="numeric" autocomplete="off"></label></div>
