@@ -79,3 +79,17 @@ test('暗号化したルールは、正しい鍵でだけ読める', async () =>
   assert.equal(await X.decrypt(enc, 'kagi-no-mihon-123'), '見本');
   await assert.rejects(X.decrypt(enc, 'kagi-no-mihon-124'));
 });
+test('売上集計の画面をコピーした文字を、区切りが違っても読む', () => {
+  const rows = [['見本 花子', 1100, 900, 100, 100, 550, 2, 1, 1, 650, 500, 100, 50, 1], ['見本 休日30%', 220, 220, 0, 0, 220, 1, 1, 0, 0, 0, 0, 0, 0], ['フリー', -20, 0, -20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], ['店舗全体', 1300, 1120, 80, 100, 433, 3, 2, 1, 650, 500, 100, 50, 1]];
+  const head = '集計期間 ： 2026年12月1日（火）～2026年12月31日（木）\n※割引は反映されません。\n', cols = 'スタイリスト名\n(スタイリスト/アシスタント)\t総売上\t内訳\t客単価\t指名数\n技術\t店販\n', foot = '\nプライバシーポリシー\n2026 Co., Ltd. 100\n';
+  const yen = (n, i) => n.toLocaleString('ja-JP') + ([5, 6, 7, 12].includes(i) ? ' 人' : ' 円');
+  const role = n => ['フリー', '店舗全体'].includes(n) ? n : `${n.replace(' ', '　')}\n(スタイリスト)`;
+  const make = sep => head + cols + rows.map(([n, ...v]) => [role(n), ...v.map(yen)].join(sep)).join('\n') + foot;
+  const want = X.fromSalonBoard(X.parseCsv(['スタイリスト名,総売上_内訳_技術,総売上_内訳_店販,総売上_内訳_オプション,指名売上_内訳_技術,指名売上_内訳_オプション', ...rows.map(r => [r[0], r[2], r[3], r[4], r[10], r[12]].join(','))].join('\n')));
+  for (const sep of ['\t', '\n', ' ', '\n\n', '\t\n']) { const g = X.fromPasted(make(sep)); assert.equal(g.month, '2026-12'); assert.deepEqual(X.fromSalonBoard(X.parseCsv(g.csv)), want, JSON.stringify(sep)); }
+  assert.throws(() => X.fromPasted(head + cols + '見本\t1,100 円\t900 円'), /右端まで/);
+  assert.throws(() => X.fromPasted(make('\t').replace('900 円', '800 円')), /内訳が合いません/);
+  assert.throws(() => X.fromPasted(make('\t').replace('2026年12月1日', '2026年11月16日')), /またがって/);
+  assert.throws(() => X.fromPasted('こんにちは'), /見つかりません/);
+  const cut = X.fromPasted(make('\t').split('店舗全体')[0]); assert.throws(() => X.fromSalonBoard(X.parseCsv(cut.csv)), /店舗全体/);
+});
