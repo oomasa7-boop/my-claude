@@ -114,9 +114,9 @@
     return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, await aesKey(key), b.slice(12)));
   }
 
-  // 店長用の名簿 [{ store, name, rank, role, alias, multi, skip, was, only }]。形が違えば空にする
+  // 店長用の名簿 [{ store, name, rank, role, alias, multi, skip, was, only, family }]。形が違えば空にする
   // skip が 'yes' の人(業務委託など)は計算に入れない。multi が 'yes' の人は、ほかの店舗の売上も所属店舗に合算する。was は店舗名を直したときの前の名前
-  const cleanStaff = list => Array.isArray(list) ? list.filter(s => s && s.name && s.store).map(s => Object.fromEntries(['store', 'name', 'rank', 'role', 'alias', 'multi', 'skip', 'was', 'only'].map(k => [k, String(s[k] ?? '')]))) : [];
+  const cleanStaff = list => Array.isArray(list) ? list.filter(s => s && s.name && s.store).map(s => Object.fromEntries(['store', 'name', 'rank', 'role', 'alias', 'multi', 'skip', 'was', 'only', 'family'].map(k => [k, String(s[k] ?? '')]))) : [];
   // 名簿の人とCSVの名前が合うか。名字だけの登録なら「名字 名前」とも合う
   const small = s => String(s).normalize('NFKC').replace(/ヶ/g, 'ケ').trim();
   const names = p => [p.name, ...String(p.alias || '').split(/[、,]/)].map(n => nameKey(small(n))).filter(Boolean);
