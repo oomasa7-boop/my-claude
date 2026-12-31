@@ -60,6 +60,36 @@
     return { staff: merged, storeTech: total.nom + total.free };
   }
 
+  // サロンボードの売上集計の画面をコピーした文字 → { csv, month }。区切り(タブ・改行・空白)は端末で違うので、名前のあとに続く13個の数字で読む
+  const SB_COLS = ['総売上', '総売上_内訳_技術', '総売上_内訳_店販', '総売上_内訳_オプション', '客単価', '総客数', '総客数_内訳_新規', '総客数_内訳_再来', '指名売上', '指名売上_内訳_技術', '指名売上_内訳_店販', '指名売上_内訳_オプション', '指名数'];
+  function fromPasted(text) {
+    text = String(text).replace(/\r\n?/g, '\n');
+    if (SB.every(h => text.includes(h))) return { csv: text, month: '' }; // CSVの中身をそのまま貼ったとき
+    const plain = text.normalize('NFKC'), p = plain.match(/(20\d{2})年(\d{1,2})月(\d{1,2})日[^\d\n]*[~〜][^\d]*(20\d{2})年(\d{1,2})月(\d{1,2})日/);
+    if (p && (p[1] !== p[4] || p[2] !== p[5])) throw new Error('集計期間が2つの月にまたがっています。1日から月末までにしてください');
+    const head = plain.lastIndexOf('スタイリスト名'), num = '[-−▲△]?\\d[\\d,]*(?:\\.\\d+)?\\s*(?:円|人|名|件|回)?';
+    const tail = new RegExp(`(?:^|\\s)((?:${num}(?:\\s+|$|(?<=[円人名件回])))+)$`), list = [];
+    let name = '', nums = [];
+    const flush = () => {
+      if (!nums.length) return;
+      if (!name || nums.length !== SB_COLS.length) throw new Error(`「${name || '名前なし'}」の数字が${nums.length}個でした(${SB_COLS.length}個必要です)。表の右端まで全部コピーしてください`);
+      const v = nums.map(money), row = Object.fromEntries(SB_COLS.map((c, i) => [c, v[i]]));
+      for (const k of ['総売上', '指名売上']) if (row[k] !== ['技術', '店販', 'オプション'].reduce((n, x) => n + row[`${k}_内訳_${x}`], 0)) throw new Error(`「${name}」の${k}と内訳が合いません。表を全部コピーし直してください`);
+      list.push([name, ...v]); nums = [];
+    };
+    for (let cell of plain.slice(Math.max(head, 0)).split(/[\t\n]/)) {
+      cell = cell.trim();
+      if (!cell) continue;
+      const m = cell.match(tail), label = (m ? cell.slice(0, m.index) : cell).replace(/\((?:スタイリスト|アシスタント)\)/g, '').trim();
+      if (label) { flush(); if (list.at(-1)?.[0] === SB_TOTAL) break; name = label; }
+      if (m) nums.push(...m[1].match(new RegExp(num, 'g')).map(x => x.replace(/[人名件回]/, '').trim()));
+    }
+    flush();
+    if (!list.length) throw new Error('売上の表が見つかりません。サロンボードの「売上集計」のページを全部コピーしてください');
+    const q = s => `"${String(s).replace(/"/g, '""')}"`;
+    return { csv: [['スタイリスト名', ...SB_COLS], ...list].map(r => r.map(q).join(',')).join('\n'), month: p ? `${p[1]}-${p[2].padStart(2, '0')}` : '' };
+  }
+
   // スタッフ用: サロンボードの数字をそのまま写したもの → 指名・フリーの技術売上(オプションは技術に含める)
   // 戻り値は { nom, free } か { error } か { missing }(まだ入力の途中)
   function fromCopied({ allTech, allOpt, nomTech, nomOpt }) {
@@ -148,7 +178,7 @@
     return d.toISOString().slice(0, 7);
   }
 
-  const api = { matches, skipOf, cleanStaff, guessStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, SB_FREE, nameKey, parseNum };
+  const api = { matches, skipOf, cleanStaff, guessStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, fromPasted, SB_FREE, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api;
   else {
     root.Shared = api;
