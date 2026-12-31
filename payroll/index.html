@@ -117,6 +117,8 @@ function openMonth() {
   if (prev && (!data[ym] || cur.rows.every(r => FIELDS.every(k => !r[k])))) cur.rows = data[prev].rows.map(r => ({ ...blankRow(), ...Object.fromEntries(KEEP.map(k => [k, r[k]])) }));
   const given = givenRules();
   if (given && (noRules(cur.rules) || (!data[ym] && window.PAYROLL_LINK && !window.PAYROLL_DATA))) cur.rules = given;
+  // 後から増えたランクは、入力済みの月でも選べるようにする(ほかのルールは変えない)
+  if (given && !noRules(cur.rules)) cur.rules.ranks.push(...given.ranks.filter(g => g.name && !cur.rules.ranks.some(r => r.name === g.name)));
   if (!cur.rows.length) cur.rows.push(blankRow());
   $('month').value = ym;
   $('monthName').textContent = `${+ym.slice(0, 4)}年${+ym.slice(5)}月分`;
@@ -289,7 +291,11 @@ async function load(f, store) {
     for (const [s, to] of plan) {
       if (to === 'skip') continue;
       let r = to;
-      if (to === 'new') cur.rows.push(r = { ...blankRow(), ...(known(s.name) || { name: s.name }) });
+      if (to === 'new') { // 「苗字 名前」と「苗字 休日」のように行が分かれていても、名簿で同じ人なら1人にまとめる
+        const p = known(s.name);
+        r = p && cur.rows.find(x => here(x) && Shared.nameKey(x.name) === Shared.nameKey(p.name));
+        if (!r) cur.rows.push(r = { ...blankRow(), ...(p || { name: s.name }) });
+      }
       else if (!here(to)) { // ほかの店舗の人: この店舗の行を作り、元の行に合算する
         if (!cur.rows.includes(to)) cur.rows.push(to);
         r = cur.rows.find(x => x.store && here(x) && Shared.nameKey(x.name) === Shared.nameKey(to.name));
