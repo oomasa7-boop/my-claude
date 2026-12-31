@@ -114,8 +114,20 @@
     return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, await aesKey(key), b.slice(12)));
   }
 
-  // 店長用の名簿 [{ store, name, rank, role, alias }]。形が違えば空にする
-  const cleanStaff = list => Array.isArray(list) ? list.filter(s => s && s.name && s.store).map(s => Object.fromEntries(['store', 'name', 'rank', 'role', 'alias'].map(k => [k, String(s[k] ?? '')]))) : [];
+  // 店長用の名簿 [{ store, name, rank, role, alias, multi, skip, was, only }]。形が違えば空にする
+  // skip が 'yes' の人(業務委託など)は計算に入れない。multi が 'yes' の人は、ほかの店舗の売上も所属店舗に合算する。was は店舗名を直したときの前の名前
+  const cleanStaff = list => Array.isArray(list) ? list.filter(s => s && s.name && s.store).map(s => Object.fromEntries(['store', 'name', 'rank', 'role', 'alias', 'multi', 'skip', 'was', 'only'].map(k => [k, String(s[k] ?? '')]))) : [];
+  // 名簿の人とCSVの名前が合うか。名字だけの登録なら「名字 名前」とも合う
+  const small = s => String(s).normalize('NFKC').replace(/ヶ/g, 'ケ').trim();
+  const names = p => [p.name, ...String(p.alias || '').split(/[、,]/)].map(n => nameKey(small(n))).filter(Boolean);
+  const matches = (p, name) => names(p).some(n => n === nameKey(small(name)) || n === nameKey(small(name).split(/\s+/)[0]));
+  // 計算に入れない人か。店舗と名前が合えば 'yes'、名簿の人だけを計算する店舗(only)の名簿にいない人なら 'other'、名前が似ているだけなら 'ask'
+  function skipOf(staff, store, name) {
+    const here = staff.filter(p => nameKey(p.store) === nameKey(store)), hit = here.find(p => matches(p, name));
+    if (hit) return hit.skip === 'yes' ? 'yes' : '';
+    if (here.some(p => p.only === 'yes')) return 'other';
+    return staff.some(p => p.skip === 'yes' && names(p).some(n => nameKey(small(name)).startsWith(n))) ? 'ask' : '';
+  }
   // CSVの名前から店舗を当てる。CSVの半分より多くがその店舗の人で、その店舗の人の半分以上がCSVにいるときだけ店舗名を返す
   // (2店舗で働く人がいるだけの、別の店舗のCSVを取り違えない)
   function guessStore(names, people) {
@@ -136,7 +148,7 @@
     return d.toISOString().slice(0, 7);
   }
 
-  const api = { cleanStaff, guessStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, SB_FREE, nameKey, parseNum };
+  const api = { matches, skipOf, cleanStaff, guessStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, SB_FREE, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api;
   else {
     root.Shared = api;
