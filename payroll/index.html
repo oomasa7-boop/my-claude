@@ -303,20 +303,24 @@ async function load(f, store) {
         if (!cur.rows.some(x => x.multi === 'yes' && Shared.nameKey(x.name) === Shared.nameKey(to.name))) to.multi = 'yes';
       }
       if (!Shared.isNamed(r, s.name)) r.alias = [r.alias, s.name].filter(Boolean).join('、');
-      if (!r.rank && known(s.name)) { r.rank = known(s.name).rank; r.role ||= known(s.name).role; }
+      if (!r.rank && known(s.name)) { r.rank = known(s.name).rank; r.role ||= known(s.name).role; r.family ||= known(s.name).family; }
       const sum = sums.get(r) || { nom: 0, free: 0, retail: 0, holidaySales: 0 };
       for (const k of Object.keys(sum)) sum[k] += s[k];
       sums.set(r, sum);
     }
+    // 売上がない人はCSVに行が出ない。名簿の人は、固定給や保証額が抜けないように売上0円で入れる
+    const missing = ROSTER.filter(p => p.skip !== 'yes' && Shared.nameKey(p.store) === Shared.nameKey(store) && !staff.some(s => Shared.matches(p, s.name) || cur.rows.some(r => here(r) && Shared.nameKey(r.name) === Shared.nameKey(p.name) && Shared.isNamed(r, s.name))));
+    const zero = missing.filter(p => !cur.rows.some(r => here(r) && Shared.nameKey(r.name) === Shared.nameKey(p.name)));
+    for (const p of zero) { const r = { ...blankRow(), ...p }; cur.rows.push(r); sums.set(r, { nom: 0, free: 0, retail: 0, holidaySales: 0 }); }
     for (const [r, s] of sums) Object.assign(r, { store, nom: put(s.nom), free: put(s.free), retail: put(s.retail), roleSales: put(sb.storeTech), ...(s.holidaySales ? { holidaySales: put(s.holidaySales) } : {}) });
-    const absent = ROSTER.filter(p => p.skip !== 'yes' && Shared.nameKey(p.store) === Shared.nameKey(store) && !staff.some(s => Shared.matches(p, s.name) || cur.rows.some(r => here(r) && Shared.nameKey(r.name) === Shared.nameKey(p.name) && Shared.isNamed(r, s.name)))).map(p => p.name);
-    const rest = [...new Set([...absent, ...cur.rows.filter(r => !sums.has(r) && here(r)).map(r => r.name || '(名前なし)')])];
+    const rest = [...new Set([...missing.filter(p => !zero.includes(p)).map(p => p.name), ...cur.rows.filter(r => !sums.has(r) && here(r)).map(r => r.name || '(名前なし)')])];
     const noRank = [...sums.keys()].filter(r => !r.rank).length;
     const skipped = staff.filter(s => plan.get(s) === 'skip').map(s => s.name);
     $('salonStore').value = ''; asked = null; $('storeAsk').hidden = $('salonMap').hidden = true;
     $('salonInfo').textContent = `「${store}」の${ym}の売上を、${sums.size}人分入れました。` +
       (noRank ? '' : '全員の給料が出ています。月が違うときは、いちばん上の「月を変える」で選んでから、CSVを選び直してください。') +
       (noRank ? `次に、下の一覧で${noRank}人のランクを選んでください。` : '') +
+      (zero.length ? `CSVに見つからず、売上0円で計算した人: ${zero.map(p => p.name).join('、')}(売上があるときは、表示名が違うかもしれません)。` : '') +
       (rest.length ? `CSVに見つからない人: ${rest.join('、')}(表示名が違うかもしれません)。` : '') + (skipped.length ? `計算に入れていない人: ${skipped.join('、')}。` : '');
     render(); changed();
   };

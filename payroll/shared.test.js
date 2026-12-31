@@ -60,7 +60,7 @@ test('CSVの名前から店舗を、ファイル名から月を当てる', () =>
   assert.equal(X.guessMonth('uriage_20261230191113.csv'), '2026-12');
   assert.equal(X.guessMonth('uriage_20270103091500 (1).csv'), '2026-12');
   assert.equal(X.guessMonth('real.csv'), '');
-  assert.deepEqual(X.cleanStaff([{ store: 'A店', name: 'x', rank: '見本' }, { name: 'y' }]), [{ store: 'A店', name: 'x', rank: '見本', role: '', alias: '', multi: '', skip: '', was: '', only: '' }]);
+  assert.deepEqual(X.cleanStaff([{ store: 'A店', name: 'x', rank: '見本' }, { name: 'y' }]), [{ store: 'A店', name: 'x', rank: '見本', role: '', alias: '', multi: '', skip: '', was: '', only: '', family: '' }]);
 });
 test('計算に入れない人を、店舗と名前で見分ける', () => {
   const s = [{ store: 'A店', name: '見ケ本', skip: 'yes' }, { store: 'A店', name: '例', skip: 'yes' }, { store: 'A店', name: '森' }];
