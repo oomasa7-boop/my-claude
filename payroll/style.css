@@ -68,3 +68,5 @@ h3 { font-size:14px; margin:12px 0 0; }
 #monthBox span { color:var(--sub); font-size:14px; text-decoration:underline; }
 #storeAsk { margin-bottom:12px; }
 #storeAsk button { margin-top:10px; }
+#pasteOpen { width:100%; margin-top:10px; }
+#pasteBox { margin-top:12px; }
