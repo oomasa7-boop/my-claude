@@ -34,6 +34,7 @@
     <h2 id="shopName"></h2>
     <p class="hint">名前を押すと、ランク・役職・遅刻・早退・欠勤・ライフカルテを入れられます。</p>
     <p id="ruleNote" hidden></p>
+    <p id="needCsv" class="err" hidden></p>
     <div id="list"></div>
     <div id="sendBox" hidden>
       <a id="send" class="primary button">会社に送る(メールが開きます)</a>
@@ -123,22 +124,26 @@ function givenRules() {
   const R = Shared.rulesFor(START, ym) || START[firstMonth]?.rules;
   return R ? structuredClone(clean({ [ym]: { rules: R, rows: [] } })[ym].rules) : null;
 }
+const unmixed = rows => { Shared.unmix(rows, window.PAYROLL_STAFF || []); return rows; };
 function openMonth() {
   const prev = Object.keys(data).filter(k => k < ym).sort().pop();
   cur = data[ym] || (prev ? structuredClone(data[prev]) : blankMonth());
   // まだだれも入っていない月は、直前の月のスタッフを引き継ぐ
-  if (prev && (!data[ym] || cur.rows.every(r => FIELDS.every(k => !r[k])))) cur.rows = data[prev].rows.map(r => ({ ...blankRow(), ...Object.fromEntries(KEEP.map(k => [k, r[k]])) }));
+  if (prev && (!data[ym] || cur.rows.every(r => FIELDS.every(k => !r[k])))) cur.rows = unmixed(structuredClone(data[prev].rows)).map(r => ({ ...blankRow(), ...Object.fromEntries(KEEP.map(k => [k, r[k]])) }));
   const given = givenRules();
   if (given && (noRules(cur.rules) || (!data[ym] && window.PAYROLL_LINK && !window.PAYROLL_DATA))) cur.rules = given;
   // 後から増えたランクは、入力済みの月でも選べるようにする(ほかのルールは変えない)
   if (given && !noRules(cur.rules)) cur.rules.ranks.push(...given.ranks.filter(g => g.name && !cur.rules.ranks.some(r => r.name === g.name)));
   if (!cur.rows.length) cur.rows.push(blankRow());
   // 給料を出している月から先は、名簿の変更を入力済みの行にも入れる。終わった月は変えない
+  const mixed = ym >= Shared.workMonth() ? Shared.unmix(cur.rows, window.PAYROLL_STAFF || []) : [];
   const fixed = ym >= Shared.workMonth() ? Shared.align(cur.rows, window.PAYROLL_STAFF || [], blankRow) : [];
   cur.rows = Shared.byStore(cur.rows);
   $('month').value = ym;
   $('monthName').textContent = `${+ym.slice(0, 4)}年${+ym.slice(5)}月分`;
   render();
+  salonErr(mixed.map(m => `「${m.store}」に、別の店舗の${m.names.length}人(${m.names.join('、')})が混ざっていたので外しました。売上の数字も混ざっていたので消しました。「${m.store}」のCSVを、もう一度入れてください。`).join(''));
+  if (mixed.length) changed();
   if (fixed.length && data[ym]) { changed(); $('salonInfo').textContent = `新しい名簿に合わせて直しました: ${fixed.join('、')}。`; }
 }
 function changed() {
@@ -297,6 +302,8 @@ function update() {
   $('dropShop').className = dropping ? 'bad' : '';
   $('dropShop').textContent = dropping ? `もう一度押すと「${name}」の${at.n}人を消します` : `「${name}」を消す`;
   $('shopName').textContent = name ? `${name} ${at.n}人` : '全員の一覧';
+  $('needCsv').hidden = !name || cur.rows.some(r => shopOfRow.get(r) === shop && ['nom', 'free', 'retail', 'holidaySales'].some(k => r[k]));
+  $('needCsv').textContent = `「${name}」の売上がまだ入っていません。上の「サロンボードのCSVを選ぶ」から入れてください。`;
   $('count').textContent = `${shops.length > 1 ? `${name}の` : ''}給与合計(${at.done}/${at.n}人)`;
   $('sum').textContent = yen(at.sum);
   $('send').textContent = `会社に送る(${shops.length > 1 ? `${shops.length}店舗まとめて` : 'メールが開きます'})`;
@@ -363,11 +370,11 @@ async function load(f, store) {
   catch (e) { salonErr(`「${f.name}」を読み込めませんでした。${e.message}。サロンボードの「売上集計」を「担当スタイリスト別」にしてダウンロードしたCSVを選んでください。`); return; }
   finally { $('salonFile').value = ''; }
   const staff = sb.staff.filter(s => s.name !== Shared.SB_FREE);
-  store ||= Shared.guessStore(staff.map(s => s.name), [...ROSTER, ...Object.values(data).flatMap(m => m.rows)])
+  store ||= Shared.guessStore(staff.map(s => s.name), [...ROSTER, ...Object.values(data).flatMap(m => m.rows.filter(r => !Shared.strays(m.rows, ROSTER).includes(r)))])
     || Shared.mostStore(staff.map(s => s.name), ROSTER); // 業務委託が多い店舗は、名簿といちばん多く合う店舗にする
   if (!store) { asked = f; salonErr('どの店舗のCSVか分かりませんでした。店舗名を入れてください(次の月からは自動で分かります)。'); $('storeAsk').hidden = false; $('salonStore').focus(); return; }
   const fileMonth = f.month || (monthPicked ? '' : Shared.guessMonth(f.name)); // 貼った表に集計期間があれば、その月にする
-  if (fileMonth && fileMonth !== ym) { ym = fileMonth; openMonth(); }
+  if (fileMonth && fileMonth !== ym) { ym = fileMonth; openMonth(); salonErr(''); }
   const known = name => ROSTER.find(p => p.skip !== 'yes' && Shared.nameKey(p.store) === Shared.nameKey(store) && Shared.matches(p, name));
   // 名前(別名を含む)と店舗の両方で照らし合わせる(店舗が空の人は、この店舗の人とみなす)
   const here = r => !r.store.trim() || Shared.nameKey(r.store) === Shared.nameKey(store);
@@ -427,8 +434,7 @@ async function load(f, store) {
     for (const r of cur.rows) if (r.store.trim() && here(r)) r.roleSales = put(sb.storeTech); // 役職手当は店の売上で決まるので、CSVに名前がない人の分も新しくする
     Shared.align(cur.rows, crew, blankRow); // いま足した人を「名簿に合わせた」と覚える
     // 前にちがう店舗のCSVをこの店舗に入れてしまったときの、この店舗にいない人(名簿にもCSVにもなく、ランクもない)を外す
-    const inRoster = ROSTER.some(p => Shared.nameKey(p.store) === Shared.nameKey(store));
-    const stray = cur.rows.filter(r => inRoster && !sums.has(r) && r.store.trim() && here(r) && r.name && !r.rank && !ROSTER.some(p => (p.multi === 'yes' || Shared.nameKey(p.store) === Shared.nameKey(store)) && Shared.matches(p, r.name)));
+    const stray = Shared.strays(cur.rows, ROSTER).filter(r => here(r) && !sums.has(r));
     cur.rows = Shared.byStore(cur.rows.filter(r => !stray.includes(r)));
     shop = Shared.nameKey(store); // いま入れた店舗を見せる
     const rest = [...new Set([...missing.filter(p => !zero.includes(p)).map(p => p.name), ...cur.rows.filter(r => !sums.has(r) && here(r)).map(r => r.name || '(名前なし)')])];
