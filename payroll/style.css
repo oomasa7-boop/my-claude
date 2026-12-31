@@ -53,6 +53,7 @@ input[type=file] { max-width:100%; }
 .head small { display:flex; flex-wrap:wrap; gap:0 10px; color:var(--sub); font-size:13px; line-height:1.5; }
 .pay { font-size:17px; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .edit { display:grid; gap:10px; padding:2px 0 16px; }
+.why { border-top:1px dashed var(--line); padding-top:8px; }
 .folded summary { pointer-events:none; }
 .folded .edit { display:none; }
 .folded .head::after { visibility:hidden; }
