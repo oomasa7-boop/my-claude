@@ -52,9 +52,10 @@ test('写した数字から指名とフリーを出す。写し間違いは止�
   for (const bad of [['100', '', '200', ''], ['100', '5', '50', '6'], ['x', '', '1', '']]) assert.ok(f(...bad).error);
 });
 test('CSVの名前から店舗を、ファイル名から月を当てる', () => {
-  const people = [['A店', 'x'], ['A店', 'y'], ['B店', 'z'], ['B店', 'x']].map(([store, name]) => ({ store, name, alias: '' }));
+  const people = [['A店', 'x'], ['A店', 'y'], ['A店', 'v'], ['A店', 'w'], ['B店', 'z'], ['B店', 'x']].map(([store, name]) => ({ store, name, alias: '' }));
   assert.equal(X.guessStore(['x', 'y', 'q'], people), 'A店');
-  assert.equal(X.guessStore(['x'], people), '');           // どちらの店舗にもいる
+  assert.equal(X.guessStore(['x', 'k'], people), '');      // 知っている人が半分だけ
+  assert.equal(X.guessStore(['y'], people), '');           // A店の人が1人だけいる、別の店舗かもしれない
   assert.equal(X.guessStore(['x', 'q', 'r'], people), ''); // 知らない人のほうが多い
   assert.equal(X.guessMonth('uriage_20261230191113.csv'), '2026-12');
   assert.equal(X.guessMonth('uriage_20270103091500 (1).csv'), '2026-12');

@@ -46,7 +46,10 @@ input[type=file] { max-width:100%; }
 .list th, .list td { padding:6px 2px; }
 .list td > div { font-size:12px; }
 .list label + label { margin-top:4px; }
-.list input { width:38px; padding:8px 2px; text-align:center; }
+.list input { width:100%; padding:8px 2px; text-align:center; }
+.entry { display:grid; grid-template-columns:repeat(3, 38px); gap:4px 6px; justify-content:center; }
+.list .entry label { margin:0; font-size:12px; text-align:center; }
+.entry label:last-child { grid-column:1 / -1; }
 .list select { width:94px; min-height:36px; padding:4px; font-size:16px; }
 .list .name { border:0; background:none; padding:2px 0; min-height:32px; max-width:94px; overflow:hidden; text-overflow:ellipsis; font-weight:600; text-decoration:underline; }
 .list .store { display:block; color:var(--sub); font-size:12px; max-width:94px; overflow:hidden; text-overflow:ellipsis; }
@@ -59,3 +62,9 @@ input[type=file] { max-width:100%; }
 .big .pair label, .big .three label { margin:4px 0; }
 h3 { font-size:14px; margin:12px 0 0; }
 #each .panel { padding:10px 0; border:0; border-top:1px solid var(--line); border-radius:0; }
+#monthBox { margin:0 0 12px; }
+#monthBox summary { cursor:pointer; }
+#monthBox strong { font-size:20px; margin-right:12px; }
+#monthBox span { color:var(--sub); font-size:14px; text-decoration:underline; }
+#storeAsk { margin-bottom:12px; }
+#storeAsk button { margin-top:10px; }

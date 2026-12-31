@@ -116,12 +116,17 @@
 
   // 店長用の名簿 [{ store, name, rank, role, alias }]。形が違えば空にする
   const cleanStaff = list => Array.isArray(list) ? list.filter(s => s && s.name && s.store).map(s => Object.fromEntries(['store', 'name', 'rank', 'role', 'alias'].map(k => [k, String(s[k] ?? '')]))) : [];
-  // CSVの名前から店舗を当てる。半分以上の人がいる店舗が1つだけのときに、その店舗名を返す
+  // CSVの名前から店舗を当てる。CSVの半分より多くがその店舗の人で、その店舗の人の半分以上がCSVにいるときだけ店舗名を返す
+  // (2店舗で働く人がいるだけの、別の店舗のCSVを取り違えない)
   function guessStore(names, people) {
-    const stores = new Map(people.filter(p => p.store).map(p => [nameKey(p.store), p.store]));
-    const hit = [...stores].map(([key, store]) => ({ store, n: names.filter(n => people.some(p => nameKey(p.store) === key && isNamed(p, n))).length }))
-      .filter(x => x.n && x.n * 2 >= names.length).sort((a, b) => b.n - a.n);
-    return hit.length && (hit.length < 2 || hit[0].n > hit[1].n) ? hit[0].store : '';
+    const stores = new Map();
+    for (const p of people) if (p.store && p.name) {
+      const s = stores.get(nameKey(p.store)) || { store: p.store, who: new Map() };
+      s.who.set(nameKey(p.name), p); stores.set(nameKey(p.store), s);
+    }
+    const hit = [...stores.values()].map(({ store, who }) => ({ store, all: who.size, n: names.filter(n => [...who.values()].some(p => isNamed(p, n))).length }))
+      .filter(x => x.n * 2 > names.length && x.n * 2 >= x.all);
+    return hit.length === 1 ? hit[0].store : '';
   }
   // サロンボードのファイル名の末尾はダウンロードした日時。15日までなら前の月、16日からはその月の売上とみなす
   function guessMonth(fileName) {
