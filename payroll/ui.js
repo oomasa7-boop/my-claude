@@ -14,6 +14,5 @@ const RULES = (() => {
 })();
 function defaultMonth() { // 25日以降は今月、それより前は先月
   const d = new Date(); if (d.getDate() < 25) d.setMonth(d.getMonth(), 0);
-  const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, first = Object.keys(RULES).sort()[0];
-  return first && ym < first ? first : ym;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
