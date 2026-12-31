@@ -55,6 +55,12 @@
   </section>
   <section class="panel" aria-live="polite">
     <div id="result"></div>
+    <div id="sendBox" hidden>
+      <h2 id="sendTitle"></h2>
+      <div class="pair"><label>店舗(所属)<select id="myStore"></select></label><label>名前<input id="myName" autocomplete="off" placeholder="サロンボードの名前"></label></div>
+      <button id="send" class="primary">会社に送る</button>
+      <p id="sendInfo" class="hint" role="status"></p>
+    </div>
   </section>
   <p class="hint">ここで出るのは、税金や社会保険料を引く前の金額です。残業代は入っていません。確定の金額は給与明細で確認してください。</p>
 </main>
@@ -64,10 +70,11 @@
 <script>
 const ME = 'payroll.me', ym = defaultMonth();
 const row = Object.fromEntries(['rank', 'role', 'retail', 'lifeSales', 'holidaySales', 'family', 'adjName', 'adj', 'absent', 'late', 'early', 'trip'].map(k => [k, '']));
-try { const me = JSON.parse(localStorage.getItem(ME) || '{}'); if (typeof me.rank === 'string') row.rank = me.rank; $('two').checked = me.two === true; } catch {}
+let me = {};
+try { me = JSON.parse(localStorage.getItem(ME) || '{}') || {}; if (typeof me.rank === 'string') row.rank = me.rank; $('two').checked = me.two === true; } catch {}
 const COPIED = ['allTech', 'allOpt', 'nomTech', 'nomOpt', 'storeTech', 'storeOpt', 'allTech2', 'allOpt2', 'nomTech2', 'nomOpt2', 'retail2', 'lifeSales2', 'holidaySales2']; // サロンボードから写す数字
 for (const k of COPIED) row[k] = '';
-let rules;
+let rules, answer = null; // answer: 送れる計算結果
 
 function setup() {
   rules = Shared.rulesFor(RULES, ym);
@@ -84,7 +91,13 @@ function setup() {
   update();
 }
 function update() {
-  try { localStorage.setItem(ME, JSON.stringify({ rank: row.rank, two: $('two').checked })); } catch {}
+  answer = null;
+  show();
+  $('sendBox').hidden = !answer || SEND?.kind !== '本人';
+  const info = $('sendInfo'); info.textContent = info.dataset.sent ? '送ったあとに数字が変わりました。もう一度送ってください。' : '';
+}
+function show() {
+  try { localStorage.setItem(ME, JSON.stringify({ rank: row.rank, two: $('two').checked, store: $('myStore').value, name: $('myName').value })); } catch {}
   const rank = rules?.ranks.find(r => r.name === row.rank);
   document.querySelectorAll('[data-comm]').forEach(e => e.hidden = rank?.comm !== 'yes');
   $('sales').hidden = !rank;
@@ -113,6 +126,7 @@ function update() {
   const c = Payroll.calc(rules, mine);
   if (c.errors.length) return $('result').replaceChildren(...c.errors.map(t => el('div', { className: 'err', textContent: t })));
   if (c.empty) return $('result').replaceChildren(el('p', { className: 'hint', textContent: 'ランクを選ぶと、ここに出ます' }));
+  answer = [mine, c];
   const out = [el('div', { textContent: '給料' }), el('div', { className: 'answer', textContent: yen(c.total) })];
   if (two) out.push(el('div', { className: 'hint', textContent: '2店舗の売上を合計して計算しています' }));
   if (c.isComm) {
@@ -128,6 +142,24 @@ document.querySelectorAll('[data-k]').forEach(i => { if (i.id !== 'role') i.valu
 $('two').onchange = update;
 $('rank').onchange = () => { row.rank = $('rank').value; update(); };
 $('more').open = $('two').checked;
+// 三重チェック: 自分の結果を会社に送る(送るだけで、ほかの人の分は見られない)
+const SEND = window.PAYROLL_SEND;
+$('sendTitle').textContent = `${+ym.slice(0, 4)}年${+ym.slice(5)}月分を会社に送る`;
+$('myStore').replaceChildren(el('option', { value: '', textContent: '選んでください' }), ...(SEND?.stores || []).map(s => el('option', { value: s, textContent: s })));
+$('myStore').value = SEND?.stores?.includes(me.store) ? me.store : ''; $('myName').value = me.name || '';
+$('myStore').onchange = $('myName').oninput = update;
+$('send').onclick = async () => {
+  const info = $('sendInfo'), store = $('myStore').value, name = $('myName').value.trim();
+  if (!store || !name) { info.textContent = '店舗と名前を入れてください。'; return; }
+  const [mine, c] = answer, before = JSON.stringify([mine, store, name]);
+  $('send').disabled = true; info.textContent = '送っています…'; delete info.dataset.sent;
+  try {
+    await Shared.send(SEND, ym, [Shared.report({ ...mine, store, name }, c)]);
+    info.dataset.sent = '1';
+    info.textContent = answer && JSON.stringify([answer[0], $('myStore').value, $('myName').value.trim()]) === before ? `送りました(${yen(c.total)})。直したときは、何回でも送り直せます。` : '送ったあとに数字が変わりました。もう一度送ってください。';
+  } catch (e) { info.textContent = `${e.message}。`; }
+  $('send').disabled = false;
+};
 setup();
 </script>
 </body>
