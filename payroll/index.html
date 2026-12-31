@@ -167,7 +167,7 @@ function renderRows() {
   // 一覧と1人ずつの欄は同じデータを見ていて、update() の sync で表示をそろえる
   $('list').replaceChildren(...cur.rows.map((r, i) => el('tr', {},
     el('td', {}, el('button', { className: 'name', onclick() { $('each').open = true; $('rows').children[i].scrollIntoView({ behavior: 'smooth' }); } }), el('small', { className: 'store' }), select(r, 'rank', '', names('ranks')), select(r, 'role', '', names('roles'))),
-    el('td', { className: 'entry' }, field(r, 'late', '遅刻'), field(r, 'early', '早退'), field(r, 'absent', '欠勤'), field(r, 'lifeSales', 'ライフカルテ' + tax)), el('td'))));
+    el('td', {}, el('div', { className: 'entry' }, field(r, 'late', '遅刻'), field(r, 'early', '早退'), field(r, 'absent', '欠勤'), field(r, 'lifeSales', 'ライフカルテ' + tax.replace('・円', '')))), el('td'))));
   $('rows').replaceChildren(...cur.rows.map(r => el('section', { className: 'panel' },
     el('div', { className: 'grid' }, field(r, 'store', '店舗', false), field(r, 'name', '名前', false), select(r, 'rank', 'ランク', names('ranks')),
       field(r, 'nom', '指名技術売上' + tax), field(r, 'free', 'フリー技術売上' + tax), field(r, 'retail', '店販売上' + tax)),
