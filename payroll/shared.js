@@ -202,6 +202,13 @@
       .filter(x => x.n * 2 > names.length && x.n * 2 >= x.all);
     return hit.length === 1 ? hit[0].store : '';
   }
+  // CSVの名前が、いちばん多く名簿と合う店舗。2人以上合い、次の店舗の2倍以上のときだけ返す
+  function mostStore(names, people) {
+    const n = new Map();
+    for (const p of people) if (p.store && names.some(x => matches(p, x))) n.set(p.store, (n.get(p.store) || 0) + 1);
+    const [a, b] = [...n].sort((x, y) => y[1] - x[1]);
+    return a && a[1] >= 2 && a[1] >= 2 * (b?.[1] || 0) ? a[0] : '';
+  }
   // サロンボードのファイル名の末尾はダウンロードした日時。15日までなら前の月、16日からはその月の売上とみなす
   function guessMonth(fileName) {
     const m = String(fileName).match(/(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{6}(?!\d)/);
@@ -250,7 +257,7 @@
   const report = (r, c) => ({ store: r.store, name: r.name, alias: r.alias || '', rank: r.rank, role: r.role || '', nom: c.nom, free: c.free, retail: c.retail, lifeSales: c.lifeSales,
     holidaySales: c.isComm ? 0 : c.holidaySales, roleSales: r.role ? c.roleSales : 0, ...Object.fromEntries(['late', 'early', 'absent'].map(k => [k, parseNum(r[k]) || 0])), family: c.family, trip: c.trip, adj: c.adj, total: c.total });
 
-  const api = { PACK, mail, mailer, report, fromLifekarte, shopOf, whoIs, matches, skipOf, cleanStaff, guessStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, fromPasted, SB_FREE, nameKey, parseNum };
+  const api = { PACK, mail, mailer, report, fromLifekarte, shopOf, whoIs, matches, skipOf, cleanStaff, guessStore, mostStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, fromPasted, SB_FREE, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api;
   else {
     root.Shared = api;

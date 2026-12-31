@@ -113,3 +113,9 @@ test('ライフカルテの店舗と人を、名簿に結び付ける', () => {
   assert.equal(who([P('HANA'), P('MOHANA')], '花子', 'hana'), 'HANA'); assert.equal(who([P('宮ケ原')], '宮ヶ原太郎'), '宮ケ原');
   assert.equal(who([P('山田'), P('川田')], '山田花子'), '山田'); assert.equal(who([P('山田'), P('山田花')], '山田花子'), undefined); assert.equal(who([P('HANA')], 'hanako'), undefined);
 });
+test('業務委託が多い店舗のCSVは、名簿といちばん多く合う店舗にする', () => {
+  const p = (store, name, alias = '') => ({ store, name, alias }), staff = [p('A店', '見本'), p('A店', 'hana', '花 子'), p('B店', '例')];
+  assert.equal(X.mostStore(['外 一', '外 二', '外 三', '見本 太郎', '花 子', '例 四'], staff), 'A店');
+  assert.equal(X.mostStore(['見本 太郎', '例 四'], staff), '');  // 1人ずつでは決めない
+  assert.equal(X.mostStore(['外 一'], staff), '');
+});

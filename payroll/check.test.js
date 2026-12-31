@@ -31,7 +31,7 @@ test('違う項目を、だれの数字がいくつかまで出す', () => {
   assert.match(one(rec('本人'), rec('店長'), rec('会社', { nom: 2000 }))[6], /^指名売上\(②1,000円 ③2,000円\)$/);
   assert.match(one(rec('本人', { nom: 2000 }), rec('会社'))[6], /①2,000円 ③1,000円/); // 店長がまだでも、本人と会社を比べる
   const ok = one(rec('本人', { late: 1, total: 400 }), rec('店長', { late: 1, total: 400 }), rec('会社')); // CSVに出ない項目は③と比べない
-  assert.equal(ok[5], '✅ 一致'); assert.match(ok[6], /③は/);
+  assert.equal(ok[5], '✅ 一致'); assert.match(ok[6], /^③には/);
   assert.equal(one(rec('本人'), rec('店長'), rec('会社', { life: true, lifeSales: 9 }))[6].split('\n')[0], 'ライフカルテ(②0円 ③9円)');
   assert.equal(one(rec('本人', { lifeSales: 9 }), rec('店長', { lifeSales: 9 }), rec('会社'))[5], '✅ 一致'); // ③がまだ貼っていないときは比べない
   assert.match(one(rec('本人', { total: 1 }), rec('店長'), rec('会社'))[6], /計算ルール/);
@@ -41,4 +41,20 @@ test('送り直したら最後の分を使い、名字と名前・別名でも�
   for (const name of ['見本　花子', '見本花子', 'MIHON']) assert.equal(G.compare([rec('本人', { name }), rec('店長', { alias: '見本 花子、mihon' }), rec('会社')], '2026-12').length, 1, name);
   const t = G.compare([rec('本人', { name: '別人' }), rec('店長'), rec('会社')], '2026-12'); assert.equal(t.length, 2); assert.match(t.find(r => r[1] === '別人')[6], /②③にありません/);
   assert.equal(G.compare([rec('本人', { store: 'B店' }), rec('店長')], '2026-12').length, 2);
+});
+test('タイムカードのフォームから、その月の回数を人ごとに読む', () => {
+  const H = 'タイムスタンプ,集計対象月,スタッフ名（漢字フルネーム）,欠勤,遅刻,早退,有給休暇\n', P = (name, alias = '', skip = '') => ({ store: 'A店', name, alias, skip }), hana = P('HANA', '見本花子'), taro = P('見本'), out = P('外部', '', 'yes');
+  const read = (lines, month = '2026-12', staff = [hana, taro, out]) => { const r = G.readCard(H + lines.join('\n'), month, staff); return { got: [...r.found].map(([p, n]) => [p.name, n.absent, n.late, n.early]), lost: r.lost, wait: r.wait.map(p => p.name) }; };
+  assert.deepEqual(read(['2026/12/30 20:00:00,12月,見本　花子,1,0,２回,0', '2026/12/31 9:05:00,12月,見本太郎,0,1,なし,0']), { got: [['HANA', 1, 0, 2], ['見本', 0, 1, 0]], lost: [], wait: [] });
+  assert.deepEqual(read(['2026/12/31 21:00:00,12月,見本花子,0,0,0,0', '2026/12/31 9:00:00,12月,見本花子,5,0,0,0']).got, [['HANA', 0, 0, 0]]); // 並びが違っても、時刻が最後の分
+  assert.deepEqual(read(['2026/11/30 20:00:00,12月,見本花子,3,0,0,0', '2025/12/30 20:00:00,12月,見本花子,3,0,0,0', '2026/12/30 20:00:00,11月,見本花子,3,0,0,0']).wait, ['HANA', '見本']);
+  assert.deepEqual(read(['2027/1/5 12:00:00,12月,見本花子,1,0,0,0']).got, [['HANA', 1, 0, 0]]);
+  assert.deepEqual(read(['2026/12/30 20:00:00,12月,別人,1,0,0,0', '2026/12/30 20:00:00,12月,見本花子,少し,0,0,0', '2026/12/30 20:00:00,12月,外部,1,0,0,0']).lost, ['別人(名簿にない)', '見本花子(回数が読めない)']);
+  assert.throws(() => G.readCard('a,b\n', '2026-12', []), /列/);
+});
+test('③にタイムカードがあるときは、①と②が同じでも食い違いに気づく', () => {
+  const c = x => rec('会社', { card: true, ...x });
+  assert.equal(one(rec('本人'), rec('店長'), c({ absent: 1, total: 400 }))[6], '欠勤(②0回 ③1回)');
+  assert.equal(one(rec('本人', { late: 1 }), rec('店長', { late: 1 }), c({ late: 1 }))[5], '✅ 一致');
+  assert.equal(one(rec('本人'), rec('店長'), rec('会社', { card: false }))[5], '⏳ タイムカードのフォーム待ち');
 });
