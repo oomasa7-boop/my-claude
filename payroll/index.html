@@ -267,7 +267,7 @@ function update() {
     const ok = !c.errors.length && !c.empty, bad = textContent => el('span', { className: 'bad', textContent });
     pay.replaceChildren(c.errors.length ? bad('要確認') : c.empty ? (r.name && !r.rank ? bad('ランクを選ぶ') : '未計算') : el('strong', { textContent: yen(c.total) }));
     const other = cur.rows.filter((x, n) => merged[n].into === i).map(x => x.store).filter(Boolean).join('・');
-    const notes = [[r.rank, r.role].filter(Boolean).join('・'), ok && c.rolePay ? `手当 ${yen(c.rolePay)}` : '', ok && c.lifeSales ? `ライフカルテ ${yen(c.lifeSales)}(税抜)` : '', other ? `${other}の売上も合算` : '',
+    const notes = [[r.rank, r.role].filter(Boolean).join('・'), ok && c.rolePay ? `手当 ${yen(c.rolePay)}` : '', ok && c.lifeSales ? `ライフカルテ ${yen(c.lifeSales)}(税抜)` : '', other ? `${other}の売上も合算` : ok && own.multi === 'yes' ? 'ほかの店舗のCSVも入れると合算' : '',
       ok && r.role && !c.rolePay && !r.roleSales ? (r !== own && !own.nom ? `役職手当は「${own.store}」の売上で計算` : bad('店の売上なし')) : '',
       ok && c.deduct ? bad(`減給 ${yen(-c.deduct)}`) : ''].filter(Boolean);
     sub.replaceChildren(...notes.map(t => el('span', {}, t)));

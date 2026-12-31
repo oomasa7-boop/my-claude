@@ -138,7 +138,12 @@
         const other = rows.filter(x => x.name && !same(x.store, p.store) && matches(p, x.name)), near = rows.findLastIndex(x => same(x.store, p.store) && SALES.some(k => x[k]));
         for (const x of [...mine, ...other]) if (!same(x.name, p.name)) {
           notes.push(`${x.name}${x.store ? `(${x.store})` : ''}を${p.name}にまとめました`);
-          x.alias = [x.alias, x.name].filter(Boolean).join('、'); x.name = p.name;
+          x.alias = [x.alias, x.name].filter(Boolean).join('、');
+          if (r && x !== r && mine.includes(x)) { // 同じ店舗に別々の名前で2行あった: 売上や回数を足して1行にする
+            for (const k of SUM) { const v = [r[k], x[k]].filter(Boolean); if (v.length) r[k] = v.find(n => Number.isNaN(parseNum(n))) ?? String(v.reduce((n, a) => n + parseNum(a), 0)); }
+            r.roleSales ||= x.roleSales; r.alias = [r.alias, x.alias].filter(Boolean).join('、');
+            rows.splice(rows.indexOf(x), 1);
+          } else x.name = p.name;
         }
         for (const x of other) {
           if (x.multi === 'yes') notes.push(`${p.name}の所属店舗 ${x.store}→${p.store}${p.role ? `(${p.role})` : ''}`);
