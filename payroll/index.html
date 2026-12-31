@@ -10,7 +10,7 @@
 <body>
 <main>
   <header><h1>店長用 給料の計算</h1></header>
-  <details id="monthBox"><summary><strong id="monthName"></strong><span>月を変える</span></summary><input type="month" id="month" aria-label="対象の月"></details>
+  <p id="monthName"></p>
   <p id="storeErr" class="err" role="alert" hidden></p>
   <p id="ruleNote" class="err" hidden>給与ルールを読み込めていません。もらった店長用のリンクで開き直してください。</p>
   <section class="panel">
@@ -27,7 +27,7 @@
     </div>
     <div id="salonMap" hidden></div>
     <p class="hint" id="salonGuide">「売上集計」のCSV(1か月分・担当スタイリスト別)</p>
-    <details id="salonMore" hidden><summary class="hint" id="salonShort"></summary><p class="hint" id="salonInfo"></p></details>
+    <p class="hint" id="salonShort" role="status" hidden></p>
   </section>
   <section class="panel" id="people">
     <div id="tabs" class="tabs" role="group" aria-label="店舗" hidden></div>
@@ -35,6 +35,12 @@
     <p class="hint">名前を押すと、遅刻や欠勤を入れられます。</p>
     <p id="needCsv" class="err" hidden></p>
     <div id="list"></div>
+    <button id="addOpen">＋ スタッフを追加</button>
+    <div id="addBox" hidden>
+      <div class="pair"><label>名前(サロンボードと同じ)<input id="addName" autocomplete="off"></label><label>ランク<select id="addRank"></select></label></div>
+      <p id="addErr" class="err" role="alert" hidden></p>
+      <button id="addGo" class="primary">追加する</button>
+    </div>
     <div id="sendBox" hidden>
       <a id="send" class="primary button">会社に送る</a>
       <p id="sendInfo" class="hint" role="status"></p>
@@ -44,24 +50,29 @@
       </details>
     </div>
   </section>
-  <details class="panel" id="more">
-  <summary>そのほか</summary>
+  <div id="monthBox">
+    <label>ほかの月を見る<input type="month" id="month"></label>
+    <button id="dropShop"></button>
+    <button id="backup">バックアップを保存</button>
+    <button id="restore">バックアップを読み込む</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </div>
+  <!-- 会社だけが使うところ。店長の画面には出さない(アドレスの # の前に ?all を付けると出る) -->
+  <details class="panel" id="more" hidden>
+  <summary>会社用</summary>
+  <p class="hint" id="salonInfo"></p>
   <details id="each">
     <summary>1人ずつの売上・手当</summary>
     <div id="rows"></div>
   </details>
   <div class="actions">
-    <button id="addRow">＋ スタッフを追加</button>
-    <button id="dropShop"></button>
+    <button id="addRow">＋ 空の行を追加</button>
     <button id="csv">CSVに書き出す</button>
-    <button id="backup">バックアップを保存</button>
-    <button id="restore">ファイルから読み込む</button>
-    <input type="file" id="file" accept=".json,application/json" hidden>
   </div>
   <details id="settings">
     <summary>計算ルール(この月)</summary>
     <p id="ruleFrom" class="hint" hidden></p>
-    <p class="hint">ルールファイルがある場合は、下の「ファイルから読み込む」で設定できます。変更はこの月だけに反映され、新しい月は、専用リンクのルール(なければ直前の月のルール)で始まります。</p>
+    <p class="hint">ルールファイルがある場合は、上の「バックアップを読み込む」で設定できます。変更はこの月だけに反映され、新しい月は、専用リンクのルール(なければ直前の月のルール)で始まります。</p>
     <div id="rules"></div>
   </details>
   <p class="hint">入力内容はこの端末のブラウザにだけ保存されます。ほかの端末とは同期せず、ブラウザのデータを消すと失われるため、毎月バックアップを保存してください。</p>
@@ -75,10 +86,18 @@
 <script>
 const $ = id => document.getElementById(id);
 const KEY = 'payroll.v1';
+// この端末で「この人を消す」を押した人: { '店舗 名前': 消した月 }。その月から先は、名簿にいても計算に入れない
+let off = {};
+try { off = Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem('payroll.off') || '{}')).filter(([, m]) => /^\d{4}-\d{2}$/.test(m))); } catch {}
+const offKey = p => `${Shared.nameKey(p.store)} ${Shared.nameKey(p.name)}`;
+const isOff = p => ym >= off[offKey(p)]; // 消していない人は undefined との比較なので false
+function saveOff() { try { localStorage.setItem('payroll.off', JSON.stringify(off)); } catch {} }
+const roster = () => (window.PAYROLL_STAFF || []).map(p => isOff(p) ? { ...p, skip: 'yes', multi: '' } : p);
 let toMail = () => {}; // 「会社に送る」の中身を、いまの数字に合わせる
 const yen = n => n.toLocaleString('ja-JP') + '円';
 const FIELDS = ['store', 'name', 'rank', 'role', 'nom', 'free', 'retail', 'roleSales', 'family', 'holidaySales', 'lifeSales', 'adjName', 'adj', 'absent', 'late', 'early', 'trip', 'multi', 'alias', 'base'];
 const KEEP = ['store', 'name', 'rank', 'role', 'multi', 'alias', 'family', 'trip', 'base']; // 翌月に引き継ぐ項目
+const SOLD = ['nom', 'free', 'retail', 'holidaySales']; // CSVから入る売上
 const LISTS = { ranks: ['name', 'fixed', 'comm'], nom: ['from', 'rate'], retail: ['from', 'rate'], roles: ['name', 'rate'] };
 const SINGLES = ['free', 'holidayRate', 'absent', 'late'];
 const blank = keys => Object.fromEntries(keys.map(k => [k, '']));
@@ -127,7 +146,7 @@ function givenRules() {
   const R = Shared.rulesFor(START, ym) || START[firstMonth]?.rules;
   return R ? structuredClone(clean({ [ym]: { rules: R, rows: [] } })[ym].rules) : null;
 }
-const unmixed = rows => { Shared.unmix(rows, window.PAYROLL_STAFF || []); return rows; };
+const unmixed = rows => { Shared.unmix(rows, roster()); return rows; };
 function openMonth() {
   const prev = Object.keys(data).filter(k => k < ym).sort().pop();
   cur = data[ym] || (prev ? structuredClone(data[prev]) : blankMonth());
@@ -139,8 +158,8 @@ function openMonth() {
   if (given && !noRules(cur.rules)) cur.rules.ranks.push(...given.ranks.filter(g => g.name && !cur.rules.ranks.some(r => r.name === g.name)));
   if (!cur.rows.length) cur.rows.push(blankRow());
   // 給料を出している月から先は、名簿の変更を入力済みの行にも入れる。終わった月は変えない
-  const mixed = ym >= Shared.workMonth() ? Shared.unmix(cur.rows, window.PAYROLL_STAFF || []) : [];
-  const fixed = ym >= Shared.workMonth() ? Shared.align(cur.rows, window.PAYROLL_STAFF || [], blankRow) : [];
+  const mixed = ym >= Shared.workMonth() ? Shared.unmix(cur.rows, roster()) : [];
+  const fixed = ym >= Shared.workMonth() ? Shared.align(cur.rows, roster(), blankRow) : [];
   cur.rows = Shared.byStore(cur.rows);
   $('month').value = ym;
   $('monthName').textContent = `${+ym.slice(0, 4)}年${+ym.slice(5)}月分`;
@@ -207,7 +226,11 @@ function renderRows() {
       el('div', { className: 'pair' }, select(r, 'rank', 'ランク', names('ranks')), select(r, 'role', '役職', names('roles'))),
       el('div', { className: 'three' }, field(r, 'late', '遅刻(回)'), field(r, 'early', '早退(回)'), field(r, 'absent', '欠勤(回)')),
       field(r, 'lifeSales', 'ライフカルテの売上' + tax),
-      el('div', { className: 'why' })))));
+      el('div', { className: 'why' }),
+      el('button', { className: 'quit', textContent: 'この人を消す', onclick(e) {
+        if (!e.target.classList.contains('bad')) { e.target.classList.add('bad'); e.target.textContent = `もう一度押すと、${r.name || 'この人'}を${+ym.slice(5)}月分から消します`; return; }
+        quit(r);
+      } })))));
   $('rows').replaceChildren(...cur.rows.map(r => el('section', { className: 'panel' },
     el('div', { className: 'grid' }, field(r, 'store', '店舗', false), field(r, 'name', '名前', false), select(r, 'rank', 'ランク', names('ranks')),
       field(r, 'nom', '指名技術売上' + tax), field(r, 'free', 'フリー技術売上' + tax), field(r, 'retail', '店販売上' + tax)),
@@ -243,6 +266,40 @@ $('dropShop').onclick = () => {
   for (const [k, m] of Object.entries(data)) if (k >= ym) m.rows = m.rows.filter(r => Shared.nameKey(r.store) !== shop); // 先の月に写した分も消す
   cur.rows = cur.rows.filter(r => Shared.nameKey(r.store) !== shop);
   if (!cur.rows.length) cur.rows.push(blankRow());
+  tell(`「${shops.find(([k]) => k === shop)[1]}」を消しました。`, '');
+  render(); changed();
+};
+// 辞めた人や、まちがえて足した人を消す。この月から先だけで、終わった月の計算は残す
+function quit(r) {
+  const at = cur.rows.indexOf(r), merged = Shared.combine(cur.rows), gone = cur.rows.filter((x, i) => i === at || merged[i].into === at), same = (a, b) => offKey(a) === offKey(b);
+  for (const x of gone) if (x.name && !isOff(x)) off[offKey(x)] = ym;
+  saveOff();
+  for (const [k, m] of Object.entries(data)) if (k >= ym) m.rows = m.rows.filter(x => !gone.some(g => g.name && same(g, x)));
+  cur.rows = cur.rows.filter(x => !gone.includes(x));
+  if (!cur.rows.length) cur.rows.push(blankRow());
+  tell(`${r.name || '名前なしの行'}を消しました。`, '');
+  render(); changed();
+}
+function addErr(t) { $('addErr').textContent = t; $('addErr').hidden = !t; }
+$('addOpen').onclick = () => {
+  addErr(''); $('addBox').hidden = !$('addBox').hidden;
+  if ($('addBox').hidden) return;
+  $('addRank').replaceChildren(...[['', 'ランクを選択'], ...cur.rules.ranks.filter(x => x.name).map(x => [x.name, x.name])].map(([value, textContent]) => el('option', { value, textContent })));
+  $('addName').value = ''; $('addName').focus();
+};
+$('addGo').onclick = () => {
+  const name = $('addName').value.trim(), rank = $('addRank').value, here = r => Shared.nameKey(r.store) === shop, store = shops.find(([k]) => k === shop)?.[1] || '';
+  if (!name || !rank) { addErr(name ? 'ランクを選んでください。' : '名前を入れてください。'); return; }
+  if (cur.rows.some(r => here(r) && Shared.isNamed(r, name))) { addErr(`${name}は、もう一覧にいます。`); return; }
+  const p = (window.PAYROLL_STAFF || []).find(p => here(p) && Shared.matches(p, name)); // 前に消した人を戻すときは、名簿の内容を使う
+  if (p?.skip === 'yes') { addErr(`${name}は、業務委託などで計算に入れない人です。`); return; }
+  delete off[offKey({ store, name: p?.name || name })]; saveOff();
+  const sold = cur.rows.find(r => here(r) && SOLD.some(k => r[k])); // 店舗の売上がもう入っていれば、売上0円で足す
+  const { only, skip, ...known } = p || { name };
+  const r = { ...blankRow(), ...known, store, ...(sold ? { nom: '0', free: '0', retail: '0', roleSales: sold.roleSales } : {}) };
+  cur.rows.push(r); Shared.align(cur.rows, p ? [p] : [], blankRow); r.rank = rank;
+  cur.rows = Shared.byStore(cur.rows); $('addBox').hidden = true;
+  tell(`${r.name}を追加しました。` + (sold ? '売上があるときは、CSVをもう一度選んでください。' : ''), '');
   render(); changed();
 };
 $('rows').addEventListener('change', e => {
@@ -318,13 +375,16 @@ function update() {
 
 // ランクや役職の名前を変えたら、スタッフ側の選択肢にも反映する
 $('rules').addEventListener('change', () => { renderRows(); update(); });
-$('month').onchange = () => { if (/^\d{4}-\d{2}$/.test($('month').value)) { ym = $('month').value; monthPicked = true; $('monthBox').open = false; openMonth(); } else $('month').value = ym; };
+$('month').onchange = () => { if (/^\d{4}-\d{2}$/.test($('month').value)) { ym = $('month').value; monthPicked = true; tell('', ''); openMonth(); scrollTo(0, 0); } else $('month').value = ym; };
 $('addRow').onclick = () => { cur.rows.push(blankRow()); $('each').open = true; render(); changed(); };
 
 // 確認やエラーは画面の中に出す(アプリ内の表示では、ブラウザの確認画面が出ないことがある)
 function salonErr(t) { $('salonErr').textContent = t; $('salonErr').hidden = !t; }
-// 入れた結果: ふだんは1行だけ見せ、押すとこまかい中身が出る
-function tell(short, long) { $('salonShort').textContent = short; $('salonInfo').textContent = long; $('salonMore').hidden = !long; $('salonMore').open = false; }
+// 入れた結果: 店長には1行だけ見せ、こまかい中身は会社用のところに入れる。前の結果や、聞いている途中のことは片づける
+function tell(short, long) {
+  $('salonShort').textContent = short; $('salonShort').hidden = !short; $('salonInfo').textContent = long;
+  $('storeAsk').hidden = $('salonMap').hidden = true; salonErr('');
+}
 $('salon').onclick = () => { salonErr(''); $('salonFile').click(); };
 // 売上集計の画面をコピーして貼ると、CSVと同じように読み込む
 $('pasteOpen').onclick = () => { salonErr(''); $('pasteBox').hidden = !$('pasteBox').hidden; if (!$('pasteBox').hidden) $('paste').focus(); };
@@ -340,6 +400,7 @@ $('paste').oninput = () => {
 };
 // ライフカルテの売上を、先に入れた売上の人に足す。貼り直したら、その店舗の分は新しい表に合わせる
 function putLife({ month, open, all, list }) {
+  const ROSTER = roster();
   if (month && month !== ym) { ym = month; openMonth(); }
   const same = (a, b) => Shared.nameKey(a) === Shared.nameKey(b);
   const shops = [...new Set(cur.rows.filter(r => r.name).map(r => r.store).filter(Boolean))];
@@ -368,12 +429,12 @@ function putLife({ month, open, all, list }) {
     (month ? (open ? 'まだ月末までの表ではありません。月が終わったら、もう一度貼ってください。' : '') : '注文日が分からなかったので、いま開いている月に入れました。'));
 }
 let asked = null; // 店舗名を聞いている間のCSV
-const ROSTER = window.PAYROLL_STAFF || [];
 let monthPicked = false; // 月を自分で選んだら、ファイル名からは変えない
 $('salonFile').onchange = () => { const f = $('salonFile').files[0]; $('storeAsk').hidden = true; if (f) load(f, ''); };
 $('storeGo').onclick = () => { const s = $('salonStore').value.trim(); if (s && asked) load(asked, s); else $('salonStore').focus(); };
 async function load(f, store) {
-  salonErr(''); $('salonMap').hidden = true;
+  const ROSTER = roster();
+  tell('', '');
   let sb;
   try { sb = Shared.fromSalonBoard(Shared.parseCsv(Shared.decode(await f.arrayBuffer()))); if (!sb) throw new Error('サロンボードのスタイリスト別CSVではありません'); }
   catch (e) { salonErr(`「${f.name}」を読み込めませんでした。${e.message}。サロンボードの「売上集計」を「担当スタイリスト別」にしてダウンロードしたCSVを選んでください。`); return; }
@@ -440,6 +501,8 @@ async function load(f, store) {
       if (!['nom', 'free', 'retail', 'holidaySales'].some(k => Shared.parseNum(r[k]))) { sums.set(r, none()); zero.push(p); }
     }
     for (const [r, s] of sums) Object.assign(r, { store, nom: put(s.nom), free: put(s.free), retail: put(s.retail), roleSales: put(sb.storeTech), ...(s.holidaySales ? { holidaySales: put(s.holidaySales) } : {}) });
+    // 前の月から引き継いだ人や、画面で足した人も、CSVに名前がなければ売上0円で計算する
+    for (const r of cur.rows) if (r.store.trim() && here(r) && r.name && !sums.has(r) && !SOLD.some(k => r[k])) Object.assign(r, { nom: '0', free: '0', retail: '0' });
     for (const r of cur.rows) if (r.store.trim() && here(r)) r.roleSales = put(sb.storeTech); // 役職手当は店の売上で決まるので、CSVに名前がない人の分も新しくする
     Shared.align(cur.rows, crew, blankRow); // いま足した人を「名簿に合わせた」と覚える
     // 前にちがう店舗のCSVをこの店舗に入れてしまったときの、この店舗にいない人(名簿にもCSVにもなく、ランクもない)を外す
@@ -450,12 +513,15 @@ async function load(f, store) {
     const noRank = Shared.combine(cur.rows).filter((m, i) => m.into === null && sums.has(cur.rows[i]) && !cur.rows[i].rank).length; // 所属店舗に合算する行は、ランクがいらない
     const skipped = staff.filter(s => plan.get(s) === 'skip').map(s => s.name);
     $('salonStore').value = ''; asked = null; $('storeAsk').hidden = $('salonMap').hidden = true;
-    const low = zero.filter(p => cur.rules.ranks.some(x => x.comm === 'yes' && x.name === p.rank)).map(p => p.name); // 歩合の人の売上が0円なら、CSVの名前が違うのかもしれない
-    tell(`${store} ${sums.size}人の売上を入れました。` + (noRank ? `${noRank}人のランクを選んでください。` : '') +
-      (low.length || rest.length ? `⚠️ CSVに名前がない人: ${[...low, ...rest].join('、')}。` : ''),
+    const isComm = r => cur.rules.ranks.some(x => x.comm === 'yes' && x.name === r.rank);
+    // 歩合の人がCSVにいなければ、CSVの名前が違うのかもしれないので知らせる。売上がなくても給料が変わらない人は知らせない
+    const low = cur.rows.filter(r => r.store.trim() && here(r) && (!sums.has(r) || zero.some(p => Shared.nameKey(p.name) === Shared.nameKey(r.name))) && (!r.rank || isComm(r))).map(r => r.name || '(名前なし)');
+    const back = skipped.filter(n => ROSTER.some(p => isOff(p) && here(p) && Shared.matches(p, n)));
+    tell(`${store} ${sums.size}人の売上を入れました。` +
+      (low.length ? `⚠️ CSVに名前がない人: ${low.join('、')}。` : '') + (back.length ? `⚠️ 消した人に売上があります: ${back.join('、')}。` : ''),
     `「${store}」の${ym}の売上を、${sums.size}人分入れました。` +
       (fixed.length ? `新しい名簿に合わせて直しました: ${fixed.join('、')}。` : '') +
-      (noRank ? '' : '全員の給料が出ています。月が違うときは、いちばん上の「月を変える」で選んでから、CSVを選び直してください。') +
+      (noRank ? '' : '全員の給料が出ています。月が違うときは、下の「ほかの月を見る」で選んでから、CSVを選び直してください。') +
       (noRank ? `次に、下の一覧で${noRank}人のランクを選んでください。` : '') +
       (stray.length ? `この店舗にいない人を外しました: ${stray.map(r => r.name).join('、')}。` : '') +
       (zero.length ? `CSVに見つからず、売上0円で計算した人: ${zero.map(p => p.name).join('、')}(売上があるときは、表示名が違うかもしれません)。` : '') +
@@ -551,6 +617,7 @@ if (window.PAYROLL_SEND?.kind === '店長') {
 navigator.storage?.persist?.().catch(() => {}); // ブラウザが保存データを自動で消しにくくする
 openMonth();
 if (noRules(cur.rules)) $('more').open = $('settings').open = true;
+$('more').hidden = !$('more').open && !new URLSearchParams(location.search).has('all');
 </script>
 </body>
 </html>
