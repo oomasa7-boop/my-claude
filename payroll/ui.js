@@ -1,4 +1,4 @@
-// スタッフ用とチェック用の画面で共通の部品
+// スタッフ用の画面の部品
 const $ = id => document.getElementById(id);
 const yen = n => n.toLocaleString('ja-JP') + '円';
 function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
@@ -16,12 +16,4 @@ function defaultMonth() { // 25日以降は今月、それより前は先月
   const d = new Date(); if (d.getDate() < 25) d.setMonth(d.getMonth(), 0);
   const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, first = Object.keys(RULES).sort()[0];
   return first && ym < first ? first : ym;
-}
-async function copy(text, button) {
-  let ok = true;
-  try { await navigator.clipboard.writeText(text); }
-  catch { const t = el('textarea', { value: text }); document.body.append(t); t.select(); ok = document.execCommand('copy'); t.remove(); }
-  const old = button.dataset.label ??= button.textContent;
-  button.textContent = ok ? 'コピーしました' : 'コピーできませんでした';
-  setTimeout(() => button.textContent = old, 2500);
 }

@@ -1,24 +1,6 @@
-// スタッフ用とチェック用で共通の処理(申告の文章、サロンボードCSVの読み取り)
+// スタッフ用と店長用の画面で共通の処理(サロンボードCSVの読み取り、給与ルールの受け渡し)
 (function (root) {
   const { parseNum } = typeof module !== 'undefined' ? require('./calc.js') : root.Payroll;
-  const HEAD = '【給料の申告】';
-  const LABELS = { month: '月', store: '店舗', name: '名前', rank: 'ランク', role: '役職', tax: '売上の税', nom: '指名技術売上', free: 'フリー技術売上', retail: '店販売上', roleSales: '店の技術売上',
-    family: '家族手当', holidaySales: '休日の施術技術売上', lifeSales: 'ライフカルテの売上', adjName: '調整給の名目', adj: '調整給', absent: '欠勤', late: '遅刻', early: '早退', trip: '旅行積立', total: '給与合計' };
-  const blankReport = () => Object.fromEntries(Object.keys(LABELS).map(k => [k, '']));
-
-  const toReport = r => [HEAD, ...Object.entries(LABELS).filter(([k]) => r[k]).map(([k, l]) => `${l}: ${r[k]}`)].join('\n');
-  function fromReports(text) { // LINEなどからまとめて貼り付けた文章 → 申告の一覧
-    const keyOf = Object.fromEntries(Object.entries(LABELS).map(([k, l]) => [l, k]));
-    return text.split(HEAD).slice(1).map(part => {
-      const r = blankReport();
-      for (const s of part.split(/\r?\n/)) {
-        const m = s.match(/^\s*([^:：]+?)\s*[:：]\s*(.*?)\s*$/);
-        if (m && keyOf[m[1]] && !r[keyOf[m[1]]]) r[keyOf[m[1]]] = m[2];
-      }
-      return r;
-    });
-  }
-
   // その月以前で、いちばん新しいルール
   function rulesFor(data, ym) { const k = Object.keys(data).filter(k => k <= ym).sort().pop(); return k ? data[k].rules : null; }
 
@@ -43,28 +25,12 @@
     return rows.map(r => r.map(x => x.trim())).filter(r => r.some(Boolean));
   }
 
-  const GUESS = {
-    staff: [/^(主担当|担当)?スタッフ(名)?$/, /担当/, /スタッフ/], date: [/会計日/, /来店日/, /日付|年月日/],
-    amount: [/^(税抜|税込)?(金額|売上)/, /金額|売上/], kind: [/区分|種別|カテゴリ|分類/], shimei: [/^指名(有無|区分)?$/, /指名(?!.*(金額|売上|料))/],
-    nom: [/指名.*(技術|施術)?.*(売上|金額)/], free: [/(フリー|指名なし).*(売上|金額)/], retail: [/(店販|商品).*(売上|金額)/]
-  };
-  const guessCol = (head, key) => { for (const re of GUESS[key]) { const i = head.findIndex(h => re.test(h) && !(key === 'nom' && /指名なし|指名料/.test(h))); if (i >= 0) return i; } return -1; };
-  function findHeader(rows) { // 見出しの前に題名の行が付くCSVにも対応
-    const score = r => Object.keys(GUESS).filter(k => guessCol(r, k) >= 0).length;
-    let best = 0;
-    rows.slice(0, 15).forEach((r, i) => { if (score(r) > score(rows[best])) best = i; });
-    return best;
-  }
-  const guessKind = v => /店販|商品|物販/.test(v) ? 'retail' : /^(技術|施術|メニュー|クーポン|オプション|指名料)/.test(v) ? 'tech' : '';
-  const guessShimei = v => /フリー|無|なし|^0$|^×$/.test(v) ? 'free' : /指名|有|あり|^1$|^[○〇]$/.test(v) ? 'nom' : '';
-
   function money(v) { // 返金などのマイナスも読む
     const s = String(v ?? '').normalize('NFKC').replace(/[,\s円¥\\]/g, '');
     if (s === '') return 0;
     const m = s.match(/^(?:([-−▲△])?(\d+(?:\.\d+)?)|\((\d+(?:\.\d+)?)\))$/);
     return m ? (m[1] || m[3] ? -1 : 1) * Number(m[2] ?? m[3]) : NaN;
   }
-  function monthOf(v) { const m = String(v).normalize('NFKC').match(/^(\d{4})\D?(\d{1,2})/); return m ? `${m[1]}-${m[2].padStart(2, '0')}` : null; }
   const nameKey = s => String(s).normalize('NFKC').replace(/\s/g, '').toLowerCase();
 
   // サロンボードの「スタイリスト別」CSV(金額は税込)。この形でなければ null
@@ -125,35 +91,6 @@
     });
   }
 
-  // map: { mode:'detail'|'summary', tax:'in'|'ex', staff,date,amount,kind,shimei,nom,free,retail(列番号,-1はなし), kinds:{値:分類}, shimeis:{値:分類} }
-  function aggregate(rows, map, ym) {
-    const by = {}, errors = []; let used = 0, otherMonth = 0;
-    const bad = (i, t) => { if (errors.length < 5) errors.push(`データ${i + 1}行目: ${t}`); else if (errors.length === 5) errors.push('ほかにも読めない行があります'); };
-    rows.forEach((r, i) => {
-      if (map.date >= 0) {
-        const m = monthOf(r[map.date] ?? '');
-        if (!m) return bad(i, '日付が読めません');
-        if (m !== ym) { otherMonth++; return; }
-      }
-      const name = r[map.staff] || '';
-      const add = (key, v) => {
-        const n = money(v);
-        if (Number.isNaN(n)) return bad(i, '金額が読めません');
-        if (!n) return;
-        if (!name) return bad(i, 'スタッフ名が空です');
-        (by[nameKey(name)] ??= { name, nom: 0, free: 0, retail: 0 })[key] += n;
-      };
-      used++;
-      if (map.mode === 'summary') { for (const k of ['nom', 'free', 'retail']) if (map[k] >= 0) add(k, r[map[k]]); return; }
-      const kind = map.kinds[r[map.kind] ?? ''];
-      if (kind === 'skip') return;
-      add(kind === 'retail' ? 'retail' : map.shimeis[r[map.shimei] ?? ''], r[map.amount]);
-    });
-    const ex = n => map.tax === 'in' ? Math.round(n * 10 / 11) : Math.round(n);
-    for (const s of Object.values(by)) for (const k of ['nom', 'free', 'retail']) s[k] = ex(s[k]);
-    return { by, errors, used, otherMonth };
-  }
-
   // 専用リンク: ルールを URL の # の後ろに付けて渡す(# の後ろは、ページを開くときにサーバーへ送られない)
   const toLink = months => '#rules=' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(Object.fromEntries(Object.entries(months).map(([k, m]) => [k, m.rules])))))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   function fromLink(hash) { // 読めなければ null
@@ -166,7 +103,18 @@
     } catch { return null; }
   }
 
-  const api = { toLink, fromLink, HEAD, LABELS, blankReport, toReport, fromReports, rulesFor, decode, parseCsv, findHeader, guessCol, guessKind, guessShimei, aggregate, fromSalonBoard, combine, isNamed, fromCopied, SB_FREE, monthOf, nameKey, parseNum };
+  // 短いリンク(#k=鍵): 公開しているのは暗号化したルールだけ。鍵を知っている人だけが読める
+  const aesKey = async key => crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  async function encrypt(text, key) {
+    const iv = crypto.getRandomValues(new Uint8Array(12)), data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(key), new TextEncoder().encode(text)));
+    return btoa(String.fromCharCode(...iv, ...data));
+  }
+  async function decrypt(b64, key) {
+    const b = Uint8Array.from(atob(b64.trim()), c => c.charCodeAt(0));
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, await aesKey(key), b.slice(12)));
+  }
+
+  const api = { encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, SB_FREE, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api;
   else {
     root.Shared = api;
@@ -176,5 +124,14 @@
       if (linked) localStorage.setItem(KEY, toLink(linked));
       root.PAYROLL_LINK = linked || fromLink(localStorage.getItem(KEY));
     } catch { root.PAYROLL_LINK = linked; }
+    // 鍵を覚えておき、開くたびに最新のルールを確かめる(変わったときだけ読み込み直す)
+    const inUrl = location.hash.match(/^#k=([\w-]{16,})$/)?.[1];
+    let k = inUrl;
+    try { if (inUrl) localStorage.setItem('payroll.key', inUrl); else if (linked) localStorage.removeItem('payroll.key'); else k = localStorage.getItem('payroll.key'); } catch {}
+    if (k && !root.PAYROLL_DATA) fetch('rules.enc', { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => decrypt(t, k)).then(link => {
+      if (!fromLink(link) || localStorage.getItem(KEY) === link) return;
+      localStorage.setItem(KEY, link);
+      if (localStorage.getItem(KEY) === link) location.reload();
+    }).catch(() => {}); // 圏外や鍵違いのときは、覚えているルールのまま使う
   }
 })(this);

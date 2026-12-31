@@ -3,32 +3,11 @@ const test = require('node:test');
 const assert = require('node:assert');
 const X = require('./shared.js');
 
-test('申告は文章にして戻せる。複数人・全角コロン・前後の文章も読める', () => {
-  const a = { ...X.blankReport(), month: '2030-01', name: '見本 A', nom: '1,000', total: '5' };
-  const got = X.fromReports('おつかれさまです\n' + X.toReport(a) + '\n' + X.HEAD + '\r\n名前：見本B\r\n店販売上： 20');
-  assert.deepEqual(got[0], a);
-  assert.deepEqual([got.length, got[1].name, got[1].retail], [2, '見本B', '20']);
-});
 test('Shift_JISとUTF-8を読み分ける', () => {
   assert.equal(X.decode(Uint8Array.from([0x8e, 0x77, 0x96, 0xbc])), '指名');
   assert.equal(X.decode(new TextEncoder().encode('指名')), '指名');
 });
 test('CSVの引用符・改行・カンマ', () => assert.deepEqual(X.parseCsv('\ufeffa,b\r\n"1,000","x""\ny"\r\n\r\n'), [['a', 'b'], ['1,000', 'x"\ny']]));
-test('題名の行を飛ばして見出しを見つける', () => assert.equal(X.findHeader([['売上明細'], ['会計日', 'スタッフ', '区分', '指名', '金額'], ['2030/01/01', 'A', '施術', '有', '1']]), 1));
-
-const map = { mode: 'detail', tax: 'in', staff: 0, date: 1, amount: 2, kind: 3, shimei: 4, kinds: { 施術: 'tech', 店販: 'retail', 入金: 'skip' }, shimeis: { 有: 'nom', 無: 'free' } };
-test('明細を、月・指名・フリー・店販に分けて税抜で集計。返金は引く', () => {
-  const r = X.aggregate([['見本 A', '2030/1/5', '11,000', '施術', '有'], ['見本　A', '20300106', '-1,100', '施術', '有'], ['見本A', '2030-01-07', '5500', '施術', '無'],
-    ['見本A', '2030年1月8日', '2200', '店販', '有'], ['見本A', '2030/1/9', '99', '入金', ''], ['見本A', '2030/02/01', '11000', '施術', '有']], map, '2030-01');
-  assert.deepEqual(r.by, { 見本a: { name: '見本 A', nom: 9000, free: 5000, retail: 2000 } });
-  assert.deepEqual([r.errors, r.used, r.otherMonth], [[], 5, 1]);
-});
-test('指名料とオプションは技術売上に入る', () => {
-  assert.deepEqual(['施術', '指名料', 'オプション', '店販', '入金'].map(X.guessKind), ['tech', 'tech', 'tech', 'retail', '']);
-});
-test('読めない行は黙って飛ばさずエラーにする', () => {
-  assert.equal(X.aggregate([['A', '2030/1/1', 'abc', '施術', '有'], ['A', '', '1', '施術', '有'], ['', '2030/1/1', '1', '施術', '有']], map, '2030-01').errors.length, 3);
-});
 test('サロンボードのCSV: オプションは技術に含め、フリーは総売上から指名を引く', () => {
   const head = 'スタイリスト名,総売上,総売上_内訳_技術,総売上_内訳_店販,総売上_内訳_オプション,客単価,指名売上,指名売上_内訳_技術,指名売上_内訳_店販,指名売上_内訳_オプション';
   const text = head + '\rMIHON A ,1600,1000,500,100,9,900,700,150,50\rフリー,30,20,10,0,9,0,0,0,0\r';
@@ -72,9 +51,8 @@ test('写した数字から指名とフリーを出す。写し間違いは止�
   assert.ok(f('', '', '700', '').missing); assert.ok(f('1000', '', '', '').missing);
   for (const bad of [['100', '', '200', ''], ['100', '5', '50', '6'], ['x', '', '1', '']]) assert.ok(f(...bad).error);
 });
-test('スタッフ別の集計CSV', () => {
-  const head = ['スタッフ名', '指名技術売上', 'フリー技術売上', '店販売上'];
-  assert.deepEqual(['staff', 'nom', 'free', 'retail'].map(k => X.guessCol(head, k)), [0, 1, 2, 3]);
-  const r = X.aggregate([['A', '100', '20', '3']], { mode: 'summary', tax: 'ex', date: -1, staff: 0, nom: 1, free: 2, retail: 3 }, '2030-01');
-  assert.deepEqual(r.by.a, { name: 'A', nom: 100, free: 20, retail: 3 });
+test('暗号化したルールは、正しい鍵でだけ読める', async () => {
+  const enc = await X.encrypt('見本', 'kagi-no-mihon-123');
+  assert.equal(await X.decrypt(enc, 'kagi-no-mihon-123'), '見本');
+  await assert.rejects(X.decrypt(enc, 'kagi-no-mihon-124'));
 });

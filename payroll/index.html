@@ -4,20 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>給料の計算</title>
+<title>店長用 給料の計算</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
-  <header><h1>給料の計算</h1><label>対象の月<input type="month" id="month"></label></header>
-  <p class="hint"><a href="staff.html">スタッフ用のかんたん画面</a> ・ <a href="check.html">サロンボードCSVとの二重チェック</a></p>
+  <header><h1>店長用 給料の計算</h1><label>対象の月<input type="month" id="month"></label></header>
   <p id="storeErr" class="err" role="alert" hidden></p>
 
-  <details class="panel" id="settings">
-    <summary>計算ルール(この月)</summary>
-    <p class="hint">ルールファイルがある場合は、下の「ファイルから読み込む」で設定できます。変更はこの月だけに反映され、新しい月には直前の月のルールが引き継がれます。</p>
-    <div id="rules"></div>
-  </details>
 
   <section class="panel">
     <label>店舗名<input id="salonStore" list="stores" autocomplete="off" placeholder="例: 本店"></label><datalist id="stores"></datalist>
@@ -32,7 +26,10 @@
     <p class="hint">ランクと役職は最初の月に選べば、翌月に引き継がれます。遅刻・早退・欠勤の回数を入れると、すぐに減給されます。名前を押すと、その人の売上や手当の欄に移ります。</p>
     <div class="scroll"><table class="list"><thead><tr><th>スタッフ</th><th>遅刻</th><th>早退</th><th>欠勤</th><th>給与合計</th></tr></thead><tbody id="list"></tbody></table></div>
   </section>
-  <div id="rows"></div>
+  <details class="panel" id="each">
+    <summary>1人ずつの売上・手当</summary>
+    <div id="rows"></div>
+  </details>
   <div class="actions">
     <button id="addRow">＋ スタッフを追加</button>
     <button id="csv">CSVに書き出す</button>
@@ -40,6 +37,11 @@
     <button id="restore">ファイルから読み込む</button>
     <input type="file" id="file" accept=".json,application/json" hidden>
   </div>
+  <details class="panel" id="settings">
+    <summary>計算ルール(この月)</summary>
+    <p class="hint">ルールファイルがある場合は、下の「ファイルから読み込む」で設定できます。変更はこの月だけに反映され、新しい月には直前の月のルールが引き継がれます。</p>
+    <div id="rules"></div>
+  </details>
   <p class="hint">入力内容はこの端末のブラウザにだけ保存されます。ほかの端末とは同期せず、ブラウザのデータを消すと失われるため、毎月バックアップを保存してください。</p>
   <p class="hint">残業代、社会保険料、雇用保険料、税金は計算していません。交通費は小口のため含みません。</p>
 </main>
@@ -150,7 +152,7 @@ function renderRows() {
   const tax = cur.rules.tax === 'in' ? '(税込・円)' : '(税抜・円)';
   // 一覧と1人ずつの欄は同じデータを見ていて、update() の sync で表示をそろえる
   $('list').replaceChildren(...cur.rows.map((r, i) => el('tr', {},
-    el('td', {}, el('button', { className: 'name', onclick() { $('rows').children[i].scrollIntoView({ behavior: 'smooth' }); } }), el('small', { className: 'store' }), select(r, 'rank', '', names('ranks')), select(r, 'role', '', names('roles'))),
+    el('td', {}, el('button', { className: 'name', onclick() { $('each').open = true; $('rows').children[i].scrollIntoView({ behavior: 'smooth' }); } }), el('small', { className: 'store' }), select(r, 'rank', '', names('ranks')), select(r, 'role', '', names('roles'))),
     ...['late', 'early', 'absent'].map(k => el('td', {}, field(r, k, ''))), el('td'))));
   $('rows').replaceChildren(...cur.rows.map(r => el('section', { className: 'panel' },
     el('div', { className: 'grid' }, field(r, 'store', '店舗', false), field(r, 'name', '名前', false), select(r, 'rank', 'ランク', names('ranks')),
@@ -212,7 +214,7 @@ function update() {
 // ランクや役職の名前を変えたら、スタッフ側の選択肢にも反映する
 $('rules').addEventListener('change', () => { renderRows(); update(); });
 $('month').onchange = () => { if (/^\d{4}-\d{2}$/.test($('month').value)) { ym = $('month').value; openMonth(); } else $('month').value = ym; };
-$('addRow').onclick = () => { cur.rows.push(blankRow()); render(); changed(); };
+$('addRow').onclick = () => { cur.rows.push(blankRow()); $('each').open = true; render(); changed(); };
 
 $('salon').onclick = () => {
   if ($('salonStore').value.trim()) $('salonFile').click();
