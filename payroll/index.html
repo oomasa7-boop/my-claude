@@ -232,7 +232,7 @@ function update() {
     if (r !== own) box.dataset.stores = r.store; else delete box.dataset.stores;
     tr.lastChild.replaceChildren(...(c.errors.length ? [el('span', { className: 'bad', textContent: '要確認' })] : c.empty ? [r.name && !r.rank ? el('span', { className: 'bad', textContent: 'ランクを選ぶ' }) : '未計算'] :
       [el('strong', { textContent: yen(c.total) }), ...(c.deduct ? [el('div', { className: 'bad', textContent: yen(-c.deduct) })] : []),
-        ...(c.rolePay ? [el('div', { textContent: `役職 +${yen(c.rolePay)}` })] : r.role && !r.roleSales ? [el('div', { className: 'bad', textContent: '店の売上なし' })] : [])]));
+        ...(c.rolePay ? [el('div', { textContent: `役職 +${yen(c.rolePay)}` })] : r.role && !r.roleSales ? [r !== own && !own.nom ? el('div', { textContent: `役職手当は「${own.store}」の売上で計算` }) : el('div', { className: 'bad', textContent: '店の売上なし' })] : [])]));
     if (c.errors.length) box.replaceChildren(...c.errors.map(t => el('div', { className: 'err', textContent: t })));
     else if (c.empty) box.replaceChildren(line(c.empty, ''));
     else {
@@ -366,10 +366,16 @@ async function load(f, store) {
     // 売上がない人はCSVに行が出ない。名簿の人は、固定給や保証額が抜けないように売上0円で入れる
     const missing = ROSTER.filter(p => p.skip !== 'yes' && Shared.nameKey(p.store) === Shared.nameKey(store) && !staff.some(s => Shared.matches(p, s.name) || cur.rows.some(r => here(r) && Shared.nameKey(r.name) === Shared.nameKey(p.name) && Shared.isNamed(r, s.name))));
     const zero = missing.filter(p => !cur.rows.some(r => here(r) && Shared.nameKey(r.name) === Shared.nameKey(p.name)));
-    for (const p of zero) { const r = { ...blankRow(), ...p }; cur.rows.push(r); sums.set(r, { nom: 0, free: 0, retail: 0, holidaySales: 0 }); }
+    const none = () => ({ nom: 0, free: 0, retail: 0, holidaySales: 0 });
+    for (const p of zero) { const r = { ...blankRow(), ...p }; cur.rows.push(r); sums.set(r, none()); }
+    // もう1つの店舗のCSVを先に入れて、所属店舗の行だけできている人も、同じように入れる(役職手当は所属店舗の売上で出す)
+    for (const p of missing.filter(p => !zero.includes(p) && p.multi === 'yes')) {
+      const r = cur.rows.find(r => here(r) && Shared.nameKey(r.name) === Shared.nameKey(p.name));
+      if (!['nom', 'free', 'retail', 'holidaySales'].some(k => r[k])) { sums.set(r, none()); zero.push(p); }
+    }
     for (const [r, s] of sums) Object.assign(r, { store, nom: put(s.nom), free: put(s.free), retail: put(s.retail), roleSales: put(sb.storeTech), ...(s.holidaySales ? { holidaySales: put(s.holidaySales) } : {}) });
     const rest = [...new Set([...missing.filter(p => !zero.includes(p)).map(p => p.name), ...cur.rows.filter(r => !sums.has(r) && here(r)).map(r => r.name || '(名前なし)')])];
-    const noRank = [...sums.keys()].filter(r => !r.rank).length;
+    const noRank = Shared.combine(cur.rows).filter((m, i) => m.into === null && sums.has(cur.rows[i]) && !cur.rows[i].rank).length; // 所属店舗に合算する行は、ランクがいらない
     const skipped = staff.filter(s => plan.get(s) === 'skip').map(s => s.name);
     $('salonStore').value = ''; asked = null; $('storeAsk').hidden = $('salonMap').hidden = true;
     $('salonInfo').textContent = `「${store}」の${ym}の売上を、${sums.size}人分入れました。` +
@@ -387,7 +393,7 @@ async function load(f, store) {
   } }), el('button', { textContent: 'やめる', onclick() { $('salonMap').hidden = true; } }));
   const unknown = staff.filter(s => maybe.includes(s) || (plan.get(s) === 'new' && !known(s.name))), people = cur.rows.filter((r, i) => r.name && Shared.combine(cur.rows)[i].into === null);
   if (!unknown.length || (!people.length && !maybe.length)) {
-    if (![...plan.values()].some(r => typeof r === 'object' && ['nom', 'free', 'retail', 'holidaySales'].some(k => r[k]))) { apply(); return; }
+    if (![...plan.values()].some(r => typeof r === 'object' && here(r) && ['nom', 'free', 'retail', 'holidaySales'].some(k => r[k]))) { apply(); return; }
     $('salonMap').replaceChildren(el('p', { textContent: `「${store}」の${ym}の売上は入力済みです。${staff.length}人分を置き換えますか？` }), buttons('置き換える'));
     $('salonMap').hidden = false;
     return;

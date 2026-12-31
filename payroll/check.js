@@ -20,7 +20,7 @@ function readMail(body, tokens) {
   if (!from) throw new Error('会社のリンクから送られたものではありません');
   if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('月が正しくありません');
   if (!rows.length || rows.length > (from === '本人' ? 1 : 200)) throw new Error('人数が正しくありません');
-  return rows.map(r => {
+  const list = rows.map(r => {
     const out = { from, month };
     PACK.forEach((k, i) => {
       out[k] = TEXTS.includes(k) ? String(r?.[i] ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60) : Number(r?.[i] || 0);
@@ -29,6 +29,8 @@ function readMail(body, tokens) {
     if (!out.store || !out.name) throw new Error('店舗か名前がありません');
     return out;
   });
+  const stores = new Set(list.map(r => nameKey(r.store))).size; // このメールに入っている店舗の数
+  return list.map(r => ({ ...r, stores }));
 }
 
 // タイムカードのフォームの回答(CSV) → その月の、人ごとの回数。同じ人が何回も答えたら、最後の分を使う
@@ -48,10 +50,23 @@ function readCard(text, month, staff) {
   return { found, lost, wait: staff.filter(p => p.skip !== 'yes' && !found.has(p)) };
 }
 
+// 2店舗で働く人は、店長2人のメールに分かれて届く。所属店舗の分(役職手当の元になる店の売上がある)と、もう1つの店舗の分を足す
+// 給料の合計は足せないので空にして、売上と回数で比べる
+function joinStores(list) {
+  const full = list.filter(r => r.roleSales).pop(), part = list.filter(r => r.role && !r.roleSales && r.stores > 1).pop();
+  if (!full || !part || full.stores > 1) return list[list.length - 1];
+  const sum = k => (full[k] || 0) + (part[k] || 0), max = k => Math.max(full[k] || 0, part[k] || 0);
+  return { ...full, ...Object.fromEntries(['nom', 'free', 'retail', 'lifeSales', 'holidaySales'].map(k => [k, sum(k)])), ...Object.fromEntries(COUNTS.map(k => [k, max(k)])), total: null };
+}
+
 // 記録 → 照合の表。同じ人が何回も送ったら、最後の分を使う
 function compare(records, month) {
   const latest = { 本人: new Map(), 店長: new Map(), 会社: new Map() };
-  for (const r of records) if (r.month === month && latest[r.from]) latest[r.from].set(`${nameKey(r.store)}/${nameKey(r.name)}`, r);
+  const bosses = new Map();
+  for (const r of records) if (r.month === month && latest[r.from]) {
+    const k = `${nameKey(r.store)}/${nameKey(r.name)}`;
+    if (r.from === '店長') { bosses.set(k, [...(bosses.get(k) || []), r]); latest.店長.set(k, joinStores(bosses.get(k))); } else latest[r.from].set(k, r);
+  }
   const people = new Map(), names = r => [r.name, ...String(r.alias || '').split(/[、,]/)].map(nameKey).filter(Boolean);
   for (const from of ['店長', '会社']) for (const [k, r] of latest[from]) people.set(k, { ...people.get(k), store: r.store, name: r.name, [from]: r });
   const lost = [];
@@ -66,12 +81,12 @@ function compare(records, month) {
   return [...people.values(), ...lost].map(p => {
     const { 本人: a, 店長: b, 会社: c } = p;
     const diffs = [...diff(a, b, '①②', Object.keys(LABEL)), ...diff(b, c, '②③', keys(c)), ...(!b ? diff(a, c, '①③', keys(c)) : [])];
-    if (a && b && a.total !== b.total && !diffs.length) diffs.push('計算ルールの版が違うかもしれません。画面を開き直して送り直してください');
+    if (a && b && b.total !== null && a.total !== b.total && !diffs.length) diffs.push('計算ルールの版が違うかもしれません。画面を開き直して送り直してください');
     const wait = [['本人', a], ['店長', b], ['会社', c]].filter(x => !x[1]).map(x => x[0]);
     if (c?.card === false) wait.push('タイムカードのフォーム');
     const result = p.why || diffs.length ? '⚠️ 確認' : wait.length ? `⏳ ${wait.join('・')}待ち` : '✅ 一致';
-    const note = !p.why && !diffs.length && b && c && b.total !== c.total ? ['③には、ライフカルテや手当など、会社で分からないものが入っていません'] : [];
-    return [p.store, p.name, a ? a.total : '', b ? b.total : '', c ? c.total : '', result, [...(p.why ? [p.why] : []), ...diffs, ...note].join('\n'), a ? a.at || '' : ''];
+    const note = !p.why && !diffs.length && b && c && b.total !== null && b.total !== c.total ? ['③には、ライフカルテや手当など、会社で分からないものが入っていません'] : [];
+    return [p.store, p.name, a ? a.total : '', b ? b.total ?? '2店舗分' : '', c ? c.total : '', result, [...(p.why ? [p.why] : []), ...diffs, ...note].join('\n'), a ? a.at || '' : ''];
   }).sort((x, y) => String(x[0]).localeCompare(String(y[0]), 'ja') || (y[5][0] === '⚠') - (x[5][0] === '⚠') || String(x[1]).localeCompare(String(y[1]), 'ja'));
 }
 
