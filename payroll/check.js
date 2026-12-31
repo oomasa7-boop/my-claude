@@ -1,0 +1,71 @@
+// 三重チェック: ①本人と②店長から届いたメールを、③会社の計算と照らし合わせて、違うところを出す
+// 実行: node payroll/check.js 送り先.json メール.json 会社.json
+//   送り先.json: encrypt-rules.js と同じもの / メール.json: [{ at: 受信日時, body: 本文 }](古い順) / 会社.json: company.js が書き出したもの
+// どのファイルも給料を含むので、リポジトリの外に置く
+const zlib = require('zlib'), { PACK } = require('./shared.js');
+const TEXTS = ['store', 'name', 'rank', 'role'];
+const LABEL = { rank: 'ランク', role: '役職', nom: '指名売上', free: 'フリー売上', retail: '店販', lifeSales: 'ライフカルテ', holidaySales: '休日売上', roleSales: '店の売上', late: '遅刻', early: '早退', absent: '欠勤', family: '家族手当', trip: '旅行積立', adj: '調整給' };
+const FROM_SALES = ['rank', 'role', 'nom', 'free', 'retail', 'holidaySales', 'roleSales']; // 会社(③)は売上から分かる項目だけを比べる
+const COUNTS = ['late', 'early', 'absent'];
+
+const nameKey = v => String(v).normalize('NFKC').replace(/ヶ/g, 'ケ').replace(/\s/g, '').toLowerCase();
+
+// メールの本文 → 送られた人の計算。途中で切れた文や、合言葉の違うものは受け取らない
+function readMail(body, tokens) {
+  const code = String(body).match(/\[\[([zj][\w\s>-]+)\]\]/)?.[1].replace(/[\s>]/g, '');
+  if (!code) throw new Error('照らし合わせの文字がありません');
+  let p;
+  try { const b = Buffer.from(code.slice(1), 'base64url'); p = JSON.parse(code[0] === 'z' ? zlib.inflateSync(b, { maxOutputLength: 1e6 }) : b); } catch { throw new Error('照らし合わせの文字が途中で切れています'); }
+  const [token, month, ...rows] = Array.isArray(p) ? p : [], from = ['本人', '店長'].find(k => tokens[k] && tokens[k] === token);
+  if (!from) throw new Error('会社のリンクから送られたものではありません');
+  if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('月が正しくありません');
+  if (!rows.length || rows.length > (from === '本人' ? 1 : 200)) throw new Error('人数が正しくありません');
+  return rows.map(r => {
+    const out = { from, month };
+    PACK.forEach((k, i) => {
+      out[k] = TEXTS.includes(k) ? String(r?.[i] ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60) : Number(r?.[i] || 0);
+      if (!TEXTS.includes(k) && (!Number.isFinite(out[k]) || Math.abs(out[k]) > 1e9)) throw new Error('金額が正しくありません');
+    });
+    if (!out.store || !out.name) throw new Error('店舗か名前がありません');
+    return out;
+  });
+}
+
+// 記録 → 照合の表。同じ人が何回も送ったら、最後の分を使う
+function compare(records, month) {
+  const latest = { 本人: new Map(), 店長: new Map(), 会社: new Map() };
+  for (const r of records) if (r.month === month && latest[r.from]) latest[r.from].set(`${nameKey(r.store)}/${nameKey(r.name)}`, r);
+  const people = new Map(), names = r => [r.name, ...String(r.alias || '').split(/[、,]/)].map(nameKey).filter(Boolean);
+  for (const from of ['店長', '会社']) for (const [k, r] of latest[from]) people.set(k, { ...people.get(k), store: r.store, name: r.name, [from]: r });
+  const lost = [];
+  for (const r of latest.本人.values()) {
+    const first = nameKey(String(r.name).trim().split(/\s+/)[0]), hit = [...people.values()].filter(p => nameKey(p.store) === nameKey(r.store) && [p.店長, p.会社].some(q => q && names(q).some(n => n === nameKey(r.name) || n === first)));
+    if (hit.length === 1 && !hit[0].本人) hit[0].本人 = r;
+    else lost.push({ store: r.store, name: r.name, 本人: r, why: !hit.length ? '名前が②③にありません。店舗と名前を確かめてください' : hit.length > 1 ? '同じ名前の人が2人以上います' : '同じ人が別の名前で2回送っています' });
+  }
+  const show = (k, v) => TEXTS.includes(k) ? v || 'なし' : COUNTS.includes(k) ? `${v}回` : `${Number(v).toLocaleString('ja-JP')}円`;
+  const diff = (a, b, marks, keys) => a && b ? keys.filter(k => k === 'rank' || k === 'role' ? nameKey(a[k]) !== nameKey(b[k]) : a[k] !== b[k]).map(k => `${LABEL[k]}(${marks[0]}${show(k, a[k])} ${marks[1]}${show(k, b[k])})`) : [];
+  const keys = c => c?.life ? [...FROM_SALES, 'lifeSales'] : FROM_SALES; // ライフカルテは、③でも読み込んだときだけ比べる
+  return [...people.values(), ...lost].map(p => {
+    const { 本人: a, 店長: b, 会社: c } = p;
+    const diffs = [...diff(a, b, '①②', Object.keys(LABEL)), ...diff(b, c, '②③', keys(c)), ...(!b ? diff(a, c, '①③', keys(c)) : [])];
+    if (a && b && a.total !== b.total && !diffs.length) diffs.push('計算ルールの版が違うかもしれません。画面を開き直して送り直してください');
+    const wait = [['本人', a], ['店長', b], ['会社', c]].filter(x => !x[1]).map(x => x[0]);
+    const result = p.why || diffs.length ? '⚠️ 確認' : wait.length ? `⏳ ${wait.join('・')}待ち` : '✅ 一致';
+    const note = !p.why && !diffs.length && b && c && b.total !== c.total ? ['③は、遅刻・ライフカルテ・手当などを入れる前の金額です'] : [];
+    return [p.store, p.name, a ? a.total : '', b ? b.total : '', c ? c.total : '', result, [...(p.why ? [p.why] : []), ...diffs, ...note].join('\n'), a ? a.at || '' : ''];
+  }).sort((x, y) => String(x[0]).localeCompare(String(y[0]), 'ja') || (y[5][0] === '⚠') - (x[5][0] === '⚠') || String(x[1]).localeCompare(String(y[1]), 'ja'));
+}
+
+module.exports = { readMail, compare };
+
+if (require.main === module) {
+  const fs = require('fs'), [sendFile, mailFile, companyFile] = process.argv.slice(2), read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+  if (!companyFile) { console.error('使い方: node payroll/check.js 送り先.json メール.json 会社.json'); process.exit(1); }
+  const { tokens } = read(sendFile), company = read(companyFile), bad = [];
+  const got = read(mailFile).flatMap(({ at, body }) => { try { return readMail(body, tokens).map(r => ({ ...r, at })); } catch (e) { bad.push(`${at}: ${e.message}`); return []; } });
+  const table = compare([...got, ...company.rows.map(r => ({ ...r, from: '会社', month: company.month, life: company.life }))], company.month);
+  console.log(['店舗', '名前', '①本人', '②店長', '③会社', '結果', '違うところ', '①の受信日時'].join(' | '));
+  for (const r of table) console.log(r.map(x => String(x).replace(/\n/g, ' / ')).join(' | '));
+  if (bad.length) console.log(`\n読めなかったメール\n${bad.join('\n')}`);
+}

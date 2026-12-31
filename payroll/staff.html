@@ -58,8 +58,12 @@
     <div id="sendBox" hidden>
       <h2 id="sendTitle"></h2>
       <div class="pair"><label>店舗(所属)<select id="myStore"></select></label><label>名前<input id="myName" autocomplete="off" placeholder="サロンボードの名前"></label></div>
-      <button id="send" class="primary">会社に送る</button>
+      <a id="send" class="primary button">会社に送る(メールが開きます)</a>
       <p id="sendInfo" class="hint" role="status"></p>
+      <details>
+        <summary>メールが開かないとき</summary>
+        <div class="pair"><a id="sendWeb" class="button" target="_blank" rel="noopener">Gmailで開く</a><button id="sendCopy">文をコピー</button></div>
+      </details>
     </div>
   </section>
   <p class="hint">ここで出るのは、税金や社会保険料を引く前の金額です。残業代は入っていません。確定の金額は給与明細で確認してください。</p>
@@ -74,7 +78,7 @@ let me = {};
 try { me = JSON.parse(localStorage.getItem(ME) || '{}') || {}; if (typeof me.rank === 'string') row.rank = me.rank; $('two').checked = me.two === true; } catch {}
 const COPIED = ['allTech', 'allOpt', 'nomTech', 'nomOpt', 'storeTech', 'storeOpt', 'allTech2', 'allOpt2', 'nomTech2', 'nomOpt2', 'retail2', 'lifeSales2', 'holidaySales2']; // サロンボードから写す数字
 for (const k of COPIED) row[k] = '';
-let rules, answer = null; // answer: 送れる計算結果
+let rules, answer = null, toMail = () => {}; // answer: 送れる計算結果
 
 function setup() {
   rules = Shared.rulesFor(RULES, ym);
@@ -94,7 +98,7 @@ function update() {
   answer = null;
   show();
   $('sendBox').hidden = !answer || SEND?.kind !== '本人';
-  const info = $('sendInfo'); info.textContent = info.dataset.sent ? '送ったあとに数字が変わりました。もう一度送ってください。' : '';
+  toMail();
 }
 function show() {
   try { localStorage.setItem(ME, JSON.stringify({ rank: row.rank, two: $('two').checked, store: $('myStore').value, name: $('myName').value })); } catch {}
@@ -148,18 +152,14 @@ $('sendTitle').textContent = `${+ym.slice(0, 4)}年${+ym.slice(5)}月分を会�
 $('myStore').replaceChildren(el('option', { value: '', textContent: '選んでください' }), ...(SEND?.stores || []).map(s => el('option', { value: s, textContent: s })));
 $('myStore').value = SEND?.stores?.includes(me.store) ? me.store : ''; $('myName').value = me.name || '';
 $('myStore').onchange = $('myName').oninput = update;
-$('send').onclick = async () => {
-  const info = $('sendInfo'), store = $('myStore').value, name = $('myName').value.trim();
-  if (!store || !name) { info.textContent = '店舗と名前を入れてください。'; return; }
-  const [mine, c] = answer, before = JSON.stringify([mine, store, name]);
-  $('send').disabled = true; info.textContent = '送っています…'; delete info.dataset.sent;
-  try {
-    await Shared.send(SEND, ym, [Shared.report({ ...mine, store, name }, c)]);
-    info.dataset.sent = '1';
-    info.textContent = answer && JSON.stringify([answer[0], $('myStore').value, $('myName').value.trim()]) === before ? `送りました(${yen(c.total)})。直したときは、何回でも送り直せます。` : '送ったあとに数字が変わりました。もう一度送ってください。';
-  } catch (e) { info.textContent = `${e.message}。`; }
-  $('send').disabled = false;
-};
+if (SEND) toMail = Shared.mailer(SEND, { app: $('send'), web: $('sendWeb'), copy: $('sendCopy'), info: $('sendInfo') }, () => {
+  const store = $('myStore').value, name = $('myName').value.trim();
+  if (!answer) return 'ランクと売上を入れてください。';
+  if (!store || !name) return '店舗と名前を入れてください。';
+  const r = Shared.report({ ...answer[0], store, name }, answer[1]), when = `${+ym.slice(0, 4)}年${+ym.slice(5)}月分`;
+  const more = [['指名売上', r.nom], ['フリー売上', r.free], ['店販', r.retail], ['ライフカルテ', r.lifeSales], ['休日売上', r.holidaySales]].filter(x => x[1]).map(([l, v]) => `${l}(税抜) ${yen(v)}`);
+  return { month: ym, rows: [r], title: `${when} 本人 ${store} ${name}`, lines: [`${when} 本人の計算`, `${store} ${name}`, `給料 ${yen(r.total)}`, '', ...more, ...[['遅刻', r.late], ['早退', r.early], ['欠勤', r.absent]].filter(x => x[1]).map(([l, v]) => `${l} ${v}回`)] };
+});
 setup();
 </script>
 </body>
