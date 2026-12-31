@@ -92,12 +92,12 @@
 
   // スタッフ用: サロンボードの数字をそのまま写したもの → 指名・フリーの技術売上(オプションは技術に含める)
   // 戻り値は { nom, free } か { error } か { missing }(まだ入力の途中)
-  function fromCopied({ allTech, allOpt, nomTech, nomOpt }) {
-    const [at, all, nt, no] = [allTech, allOpt, nomTech, nomOpt].map(parseNum), ao = all ?? no; // オプションはほとんどが指名の分なので、総売上の分が空なら指名と同じとみなす
-    if ([at, ao, nt, no].some(Number.isNaN)) return { error: '売上は0以上の数字で入力してください' };
+  function fromCopied({ allTech, nomTech, nomOpt }) {
+    const [at, nt, no] = [allTech, nomTech, nomOpt].map(parseNum); // オプションは、すべて指名の分とみなす
+    if ([at, nt, no].some(Number.isNaN)) return { error: '売上は0以上の数字で入力してください' };
     if (at === null || nt === null) return { missing: true };
-    if (nt > at || (no || 0) > (ao || 0)) return { error: '指名売上が総売上より大きくなっています。写した数字を確認してください' };
-    return { nom: nt + (no || 0), free: at + (ao || 0) - nt - (no || 0) };
+    if (nt > at) return { error: '指名売上が総売上より大きくなっています。写した数字を確認してください' };
+    return { nom: nt + (no || 0), free: at - nt };
   }
 
   // 行の名前か、覚えた別名(「、」区切り)のどれかがCSVの名前と同じか
