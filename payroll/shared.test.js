@@ -51,6 +51,16 @@ test('写した数字から指名とフリーを出す。写し間違いは止�
   assert.ok(f('', '', '700', '').missing); assert.ok(f('1000', '', '', '').missing);
   for (const bad of [['100', '', '200', ''], ['100', '5', '50', '6'], ['x', '', '1', '']]) assert.ok(f(...bad).error);
 });
+test('CSVの名前から店舗を、ファイル名から月を当てる', () => {
+  const people = [['A店', 'x'], ['A店', 'y'], ['B店', 'z'], ['B店', 'x']].map(([store, name]) => ({ store, name, alias: '' }));
+  assert.equal(X.guessStore(['x', 'y', 'q'], people), 'A店');
+  assert.equal(X.guessStore(['x'], people), '');           // どちらの店舗にもいる
+  assert.equal(X.guessStore(['x', 'q', 'r'], people), ''); // 知らない人のほうが多い
+  assert.equal(X.guessMonth('uriage_20261230191113.csv'), '2026-12');
+  assert.equal(X.guessMonth('uriage_20270103091500 (1).csv'), '2026-12');
+  assert.equal(X.guessMonth('real.csv'), '');
+  assert.deepEqual(X.cleanStaff([{ store: 'A店', name: 'x', rank: '見本' }, { name: 'y' }]), [{ store: 'A店', name: 'x', rank: '見本', role: '', alias: '' }]);
+});
 test('暗号化したルールは、正しい鍵でだけ読める', async () => {
   const enc = await X.encrypt('見本', 'kagi-no-mihon-123');
   assert.equal(await X.decrypt(enc, 'kagi-no-mihon-123'), '見本');

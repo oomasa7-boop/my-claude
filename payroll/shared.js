@@ -114,7 +114,24 @@
     return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, await aesKey(key), b.slice(12)));
   }
 
-  const api = { encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, SB_FREE, nameKey, parseNum };
+  // 店長用の名簿 [{ store, name, rank, role, alias }]。形が違えば空にする
+  const cleanStaff = list => Array.isArray(list) ? list.filter(s => s && s.name && s.store).map(s => Object.fromEntries(['store', 'name', 'rank', 'role', 'alias'].map(k => [k, String(s[k] ?? '')]))) : [];
+  // CSVの名前から店舗を当てる。半分以上の人がいる店舗が1つだけのときに、その店舗名を返す
+  function guessStore(names, people) {
+    const stores = new Map(people.filter(p => p.store).map(p => [nameKey(p.store), p.store]));
+    const hit = [...stores].map(([key, store]) => ({ store, n: names.filter(n => people.some(p => nameKey(p.store) === key && isNamed(p, n))).length }))
+      .filter(x => x.n && x.n * 2 >= names.length).sort((a, b) => b.n - a.n);
+    return hit.length && (hit.length < 2 || hit[0].n > hit[1].n) ? hit[0].store : '';
+  }
+  // サロンボードのファイル名の末尾はダウンロードした日時。15日までなら前の月、16日からはその月の売上とみなす
+  function guessMonth(fileName) {
+    const m = String(fileName).match(/(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{6}(?!\d)/);
+    if (!m) return '';
+    const d = new Date(Date.UTC(+m[1], m[2] - 1 - (+m[3] <= 15 ? 1 : 0), 1));
+    return d.toISOString().slice(0, 7);
+  }
+
+  const api = { cleanStaff, guessStore, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, SB_FREE, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api;
   else {
     root.Shared = api;
@@ -128,9 +145,15 @@
     const inUrl = location.hash.match(/^#k=([\w-]{16,})$/)?.[1];
     let k = inUrl;
     try { if (inUrl) localStorage.setItem('payroll.key', inUrl); else if (linked) localStorage.removeItem('payroll.key'); else k = localStorage.getItem('payroll.key'); } catch {}
-    if (k && !root.PAYROLL_DATA) fetch('rules.enc', { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => decrypt(t, k)).then(link => {
-      if (!fromLink(link) || localStorage.getItem(KEY) === link) return;
+    // 店長用の画面は、店長専用の鍵なら manager.enc(ルールと名簿)を読む。スタッフの鍵では名簿は読めない
+    const STAFF = 'payroll.staff', open = f => fetch(f, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => decrypt(t, k));
+    try { root.PAYROLL_STAFF = cleanStaff(JSON.parse(localStorage.getItem(STAFF))); } catch { root.PAYROLL_STAFF = []; }
+    const load = /staff\.html$/.test(location.pathname) ? () => open('rules.enc').then(link => ({ link })) : () => open('manager.enc').then(JSON.parse).catch(() => open('rules.enc').then(link => ({ link })));
+    if (k && !root.PAYROLL_DATA) load().then(({ link, staff }) => {
+      const names = staff && JSON.stringify(cleanStaff(staff));
+      if (!fromLink(link) || (localStorage.getItem(KEY) === link && (!names || localStorage.getItem(STAFF) === names))) return;
       localStorage.setItem(KEY, link);
+      if (names) localStorage.setItem(STAFF, names);
       if (localStorage.getItem(KEY) === link) location.reload();
     }).catch(() => {}); // 圏外や鍵違いのときは、覚えているルールのまま使う
   }
