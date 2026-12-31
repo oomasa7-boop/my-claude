@@ -9,24 +9,27 @@
 </head>
 <body>
 <main>
-  <header><h1>店長用 給料の計算</h1><label>対象の月<input type="month" id="month"></label></header>
+  <header><h1>店長用 給料の計算</h1></header>
+  <details id="monthBox"><summary><strong id="monthName"></strong><span>月を変える</span></summary><input type="month" id="month" aria-label="対象の月"></details>
   <p id="storeErr" class="err" role="alert" hidden></p>
 
 
   <section class="panel">
-    <label>店舗名(空のままで大丈夫。分からないときだけ聞きます)<input id="salonStore" list="stores" autocomplete="off" placeholder="自動"></label><datalist id="stores"></datalist>
-    <p></p>
     <button id="salon" class="primary">サロンボードのCSVを選ぶ</button>
     <input type="file" id="salonFile" hidden>
     <p id="salonErr" class="err" role="alert" hidden></p>
+    <div id="storeAsk" hidden>
+      <label>店舗名<input id="salonStore" list="stores" autocomplete="off" placeholder="例: 本店"></label><datalist id="stores"></datalist>
+      <button id="storeGo" class="primary">この店舗で計算する</button>
+    </div>
     <div id="salonMap" hidden></div>
-    <p class="hint" id="salonInfo">サロンボードの「売上集計」で、期間を1か月分、集計方法を「担当スタイリスト別」にしてダウンロードしたCSVを使います。1店舗ずつ選ぶと、その店舗の全員の売上が入ります。何店舗でも続けて入れられます。「名前 休日30%」の行は、その人の休日手当に入ります。</p>
+    <p class="hint" id="salonInfo">サロンボードの「売上集計」を、1か月分・担当スタイリスト別にしてダウンロードしたCSVを選ぶと、全員の給料が出ます。ほかの店舗も続けて選べます。</p>
   </section>
   <section class="panel">
     <h2>全員の一覧</h2>
     <p id="ruleNote" class="err" hidden></p>
-    <p class="hint">ランクと役職は最初の月に選べば、翌月に引き継がれます。遅刻・早退・欠勤の回数を入れると、すぐに減給されます。名前を押すと、その人の売上や手当の欄に移ります。</p>
-    <div class="scroll"><table class="list"><thead><tr><th>スタッフ</th><th>遅刻</th><th>早退</th><th>欠勤</th><th>給与合計</th></tr></thead><tbody id="list"></tbody></table></div>
+    <p class="hint">遅刻・早退・欠勤は回数、ライフカルテは売上を入れると、すぐに計算されます。ほかの手当は、名前を押すと入れられます。</p>
+    <div class="scroll"><table class="list"><thead><tr><th>スタッフ</th><th>ある人だけ入力</th><th>給与合計</th></tr></thead><tbody id="list"></tbody></table></div>
   </section>
   <details class="panel" id="each">
     <summary>1人ずつの売上・手当</summary>
@@ -107,6 +110,7 @@ function openMonth() {
   if (given && (noRules(cur.rules) || (!data[ym] && window.PAYROLL_LINK && !window.PAYROLL_DATA))) cur.rules = given;
   if (!cur.rows.length) cur.rows.push(blankRow());
   $('month').value = ym;
+  $('monthName').textContent = `${+ym.slice(0, 4)}年${+ym.slice(5)}月分`;
   render();
 }
 function changed() {
@@ -163,7 +167,7 @@ function renderRows() {
   // 一覧と1人ずつの欄は同じデータを見ていて、update() の sync で表示をそろえる
   $('list').replaceChildren(...cur.rows.map((r, i) => el('tr', {},
     el('td', {}, el('button', { className: 'name', onclick() { $('each').open = true; $('rows').children[i].scrollIntoView({ behavior: 'smooth' }); } }), el('small', { className: 'store' }), select(r, 'rank', '', names('ranks')), select(r, 'role', '', names('roles'))),
-    ...['late', 'early', 'absent'].map(k => el('td', {}, field(r, k, ''))), el('td'))));
+    el('td', { className: 'entry' }, field(r, 'late', '遅刻'), field(r, 'early', '早退'), field(r, 'absent', '欠勤'), field(r, 'lifeSales', 'ライフカルテ' + tax)), el('td'))));
   $('rows').replaceChildren(...cur.rows.map(r => el('section', { className: 'panel' },
     el('div', { className: 'grid' }, field(r, 'store', '店舗', false), field(r, 'name', '名前', false), select(r, 'rank', 'ランク', names('ranks')),
       field(r, 'nom', '指名技術売上' + tax), field(r, 'free', 'フリー技術売上' + tax), field(r, 'retail', '店販売上' + tax)),
@@ -195,7 +199,7 @@ function update() {
     const who = r.name || `${i + 1}人目`;
     tr.querySelector('.name').textContent = who;
     tr.querySelector('.store').textContent = own.store;
-    [...tr.querySelectorAll('select, input')].forEach((e, n) => e.ariaLabel = `${who} ${['ランク', '役職', '遅刻', '早退', '欠勤'][n]}`);
+    [...tr.querySelectorAll('select, input')].forEach((e, n) => e.ariaLabel = `${who} ${['ランク', '役職', '遅刻', '早退', '欠勤', 'ライフカルテ'][n]}`);
     if (into !== null) {
       const to = `${cur.rows[into].store || '所属店舗'}に合算`;
       tr.lastChild.replaceChildren(to); box.replaceChildren(line(to, ''));
@@ -227,18 +231,18 @@ function update() {
 
 // ランクや役職の名前を変えたら、スタッフ側の選択肢にも反映する
 $('rules').addEventListener('change', () => { renderRows(); update(); });
-$('month').onchange = () => { if (/^\d{4}-\d{2}$/.test($('month').value)) { ym = $('month').value; monthPicked = true; openMonth(); } else $('month').value = ym; };
+$('month').onchange = () => { if (/^\d{4}-\d{2}$/.test($('month').value)) { ym = $('month').value; monthPicked = true; $('monthBox').open = false; openMonth(); } else $('month').value = ym; };
 $('addRow').onclick = () => { cur.rows.push(blankRow()); $('each').open = true; render(); changed(); };
 
 // 確認やエラーは画面の中に出す(アプリ内の表示では、ブラウザの確認画面が出ないことがある)
 function salonErr(t) { $('salonErr').textContent = t; $('salonErr').hidden = !t; }
 $('salon').onclick = () => { salonErr(''); $('salonFile').click(); };
+let asked = null; // 店舗名を聞いている間のCSV
 const ROSTER = window.PAYROLL_STAFF || [];
 let monthPicked = false; // 月を自分で選んだら、ファイル名からは変えない
-$('salonFile').onchange = async () => {
-  const f = $('salonFile').files[0];
-  let store = $('salonStore').value.trim();
-  if (!f) return;
+$('salonFile').onchange = () => { const f = $('salonFile').files[0]; $('storeAsk').hidden = true; if (f) load(f, ''); };
+$('storeGo').onclick = () => { const s = $('salonStore').value.trim(); if (s && asked) load(asked, s); else $('salonStore').focus(); };
+async function load(f, store) {
   salonErr(''); $('salonMap').hidden = true;
   let sb;
   try { sb = Shared.fromSalonBoard(Shared.parseCsv(Shared.decode(await f.arrayBuffer()))); if (!sb) throw new Error('サロンボードのスタイリスト別CSVではありません'); }
@@ -246,7 +250,7 @@ $('salonFile').onchange = async () => {
   finally { $('salonFile').value = ''; }
   const staff = sb.staff.filter(s => s.name !== Shared.SB_FREE);
   store ||= Shared.guessStore(staff.map(s => s.name), [...ROSTER, ...Object.values(data).flatMap(m => m.rows)]);
-  if (!store) { salonErr('どの店舗のCSVか分かりませんでした。「店舗名」を入れて、もう一度選んでください(次の月からは自動で分かります)。'); $('salonStore').focus(); return; }
+  if (!store) { asked = f; salonErr('どの店舗のCSVか分かりませんでした。店舗名を入れてください(次の月からは自動で分かります)。'); $('storeAsk').hidden = false; $('salonStore').focus(); return; }
   const fileMonth = monthPicked ? '' : Shared.guessMonth(f.name);
   if (fileMonth && fileMonth !== ym) { ym = fileMonth; openMonth(); }
   const known = name => ROSTER.find(p => Shared.nameKey(p.store) === Shared.nameKey(store) && Shared.isNamed(p, name));
@@ -279,9 +283,9 @@ $('salonFile').onchange = async () => {
     const rest = cur.rows.filter(r => !sums.has(r) && here(r)).map(r => r.name || '(名前なし)');
     const noRank = [...sums.keys()].filter(r => !r.rank).length;
     const skipped = staff.filter(s => plan.get(s) === 'skip').map(s => s.name);
-    $('salonStore').value = ''; $('salonMap').hidden = true;
+    $('salonStore').value = ''; asked = null; $('storeAsk').hidden = $('salonMap').hidden = true;
     $('salonInfo').textContent = `「${store}」の${ym}の売上を、${sums.size}人分入れました。` +
-      (noRank ? '' : '全員の給料が出ています。月が違うときは、上の「対象の月」を選んでから、CSVを選び直してください。') +
+      (noRank ? '' : '全員の給料が出ています。月が違うときは、いちばん上の「月を変える」で選んでから、CSVを選び直してください。') +
       (noRank ? `次に、下の一覧で${noRank}人のランクを選んでください。` : '') +
       (rest.length ? `CSVにいない人: ${rest.join('、')}。` : '') + (skipped.length ? `計算に入れていない人: ${skipped.join('、')}。` : '');
     render(); changed();
@@ -310,7 +314,7 @@ $('salonFile').onchange = async () => {
     }),
     buttons(`「${store}」の売上を入れる`));
   $('salonMap').hidden = false;
-};
+}
 
 function download(name, text, type) {
   const a = el('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name });
