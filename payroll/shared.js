@@ -93,7 +93,7 @@
   // スタッフ用: サロンボードの数字をそのまま写したもの → 指名・フリーの技術売上(オプションは技術に含める)
   // 戻り値は { nom, free } か { error } か { missing }(まだ入力の途中)
   function fromCopied({ allTech, allOpt, nomTech, nomOpt }) {
-    const [at, ao, nt, no] = [allTech, allOpt, nomTech, nomOpt].map(parseNum);
+    const [at, all, nt, no] = [allTech, allOpt, nomTech, nomOpt].map(parseNum), ao = all ?? no; // オプションはほとんどが指名の分なので、総売上の分が空なら指名と同じとみなす
     if ([at, ao, nt, no].some(Number.isNaN)) return { error: '売上は0以上の数字で入力してください' };
     if (at === null || nt === null) return { missing: true };
     if (nt > at || (no || 0) > (ao || 0)) return { error: '指名売上が総売上より大きくなっています。写した数字を確認してください' };

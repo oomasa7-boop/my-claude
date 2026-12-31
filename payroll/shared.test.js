@@ -48,6 +48,7 @@ test('写した数字から指名とフリーを出す。写し間違いは止�
   const f = (allTech, allOpt, nomTech, nomOpt) => X.fromCopied({ allTech, allOpt, nomTech, nomOpt });
   assert.deepEqual(f('1,000', '100', '700', '50'), { nom: 750, free: 350 });
   assert.deepEqual(f('1000', '', '0', ''), { nom: 0, free: 1000 });
+  assert.deepEqual(f('1000', '', '700', '50'), { nom: 750, free: 300 }); // 総売上のオプションが空なら、指名と同じ(1回だけ数える)
   assert.ok(f('', '', '700', '').missing); assert.ok(f('1000', '', '', '').missing);
   for (const bad of [['100', '', '200', ''], ['100', '5', '50', '6'], ['x', '', '1', '']]) assert.ok(f(...bad).error);
 });
