@@ -117,6 +117,9 @@ test('業務委託が多い店舗のCSVは、名簿といちばん多く合う�
   assert.equal(X.mostStore(['外 一', '外 二', '外 三', '見本 太郎', '花 子', '例 四'], staff), 'A店');
   assert.equal(X.mostStore(['見本 太郎', '例 四'], staff), '');  // 1人ずつでは決めない
   assert.equal(X.mostStore(['外 一'], staff), '');
+  // 同じ名前の人が2人いても、その店舗の半分より少なければ決めない(別の店舗のCSVかもしれない)
+  const five = X.cleanStaff(['a', 'b', 'c', 'd', 'e'].map(name => ({ store: 'C店', name })));
+  assert.equal(X.mostStore(['a', 'b', 'x', 'y'], five), ''); assert.equal(X.mostStore(['a', 'b', 'c', 'x', 'y'], five), 'C店');
 });
 test('給料を出している月は、25日から今月になる', () => {
   for (const [d, m] of [['2026-12-31', '2026-12'], ['2027-01-24', '2026-12'], ['2027-01-25', '2027-01'], ['2027-03-31', '2027-03'], ['2027-03-01', '2027-02']]) assert.equal(X.workMonth(new Date(`${d}T12:00:00`)), m);
@@ -147,6 +150,11 @@ test('端末に残っている行を、変わった名簿に合わせる', () =>
   const only = [row({ store: 'B店', name: 'u', nom: '10' }), row({ store: 'B店', name: 'v', nom: '10', rank: '上' }), row({ store: 'B店', name: 't' }), row({ store: 'B店', name: '見本', nom: '5' })];
   assert.deepEqual(X.align(only, [m, X.cleanStaff([{ store: 'B店', name: 'w', rank: '上', only: 'yes' }])[0]], blank), ['計算に入れない人を外しました(u)']);
   assert.deepEqual(only.map(r => r.name), ['v', 't', '見本', '見本']);
+  // 1人を別々の名前の2人として入れていた: 名簿で1人にしたら、同じ店舗の2行を足して1行にし、もう1つの店舗の分も合算する
+  const same = [row({ store: 'A店', name: '見本', rank: '上', nom: '1,000', late: '1' }), row({ store: 'A店', name: '別名', rank: '上', role: '副', multi: 'yes', nom: '0', lifeSales: '30', roleSales: '900' }), row({ store: 'B店', name: '別名', nom: '50' })];
+  assert.deepEqual(X.align(same, [man({ name: '見本', rank: '上', role: '副', multi: 'yes', alias: '別名' })], blank), ['別名(A店)を見本にまとめました', '別名(B店)を見本にまとめました', '見本の役職 なし→副']);
+  assert.deepEqual(same.map(see), ['A店/見本/上/副/yes', 'B店/見本///']);
+  assert.deepEqual([same[0].nom, same[0].late, same[0].lifeSales, same[0].roleSales], ['1000', '1', '30', '900']); assert.equal(X.combine(same)[0].row.nom, '1050');
   // 名簿に増えた2店舗の人は、所属店舗の売上がもうあるときだけ足す
   const one = [rows[0]]; assert.deepEqual(X.align(one, [z], blank), ['z(副)をA店に追加']); assert.equal(see(one[1]), 'A店/z/上/副/yes');
   const none = [row({ store: 'A店', name: 'x', rank: '上' })]; X.align(none, [z], blank); assert.equal(none.length, 1);
