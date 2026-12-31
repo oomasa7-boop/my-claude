@@ -45,12 +45,11 @@ test('専用リンクのルールは元に戻せる。スタッフの行は入�
   for (const bad of ['', '#rules=', '#rules=abc', link.slice(0, -9), '#rules=e30', null]) assert.equal(X.fromLink(bad), null);
 });
 test('写した数字から指名とフリーを出す。写し間違いは止める', () => {
-  const f = (allTech, allOpt, nomTech, nomOpt) => X.fromCopied({ allTech, allOpt, nomTech, nomOpt });
-  assert.deepEqual(f('1,000', '100', '700', '50'), { nom: 750, free: 350 });
-  assert.deepEqual(f('1000', '', '0', ''), { nom: 0, free: 1000 });
-  assert.deepEqual(f('1000', '', '700', '50'), { nom: 750, free: 300 }); // 総売上のオプションが空なら、指名と同じ(1回だけ数える)
-  assert.ok(f('', '', '700', '').missing); assert.ok(f('1000', '', '', '').missing);
-  for (const bad of [['100', '', '200', ''], ['100', '5', '50', '6'], ['x', '', '1', '']]) assert.ok(f(...bad).error);
+  const f = (allTech, nomTech, nomOpt) => X.fromCopied({ allTech, nomTech, nomOpt });
+  assert.deepEqual(f('1,000', '700', '50'), { nom: 750, free: 300 }); // オプションは指名の分だけに数える
+  assert.deepEqual(f('1000', '0', ''), { nom: 0, free: 1000 });
+  assert.ok(f('', '700', '').missing); assert.ok(f('1000', '', '').missing);
+  for (const bad of [['100', '200', ''], ['x', '1', ''], ['100', '50', 'x']]) assert.ok(f(...bad).error);
 });
 test('CSVの名前から店舗を、ファイル名から月を当てる', () => {
   const people = [['A店', 'x'], ['A店', 'y'], ['A店', 'v'], ['A店', 'w'], ['B店', 'z'], ['B店', 'x']].map(([store, name]) => ({ store, name, alias: '' }));
