@@ -29,7 +29,7 @@ test('税込入力は税抜に直してから境目を判定', () => {
   assert.equal(run({ rank: '歩合', nom: '1099990' }, { tax: 'in' }).nomRate, 20);
 });
 test('手当と控除', () => {
-  const r = run({ rank: '固定', role: '役職', roleSales: '2000000', family: '1000', holidaySales: '20000', life: '3000', adj: '4000',
+  const r = run({ rank: '固定', role: '役職', roleSales: '2000000', family: '1000', holidaySales: '20000', adj: '7000',
     absent: '1', late: '1', early: '1', trip: '500' });
   assert.deepEqual([r.rolePay, r.gross, r.deduct, r.total], [10000, 120000, 5000, 114500]);
 });
@@ -38,6 +38,13 @@ test('休日手当は固定のランクだけ。税込なら税抜に直す', ()
   const r = run({ rank: '歩合', nom: '0', holidaySales: '10000' });
   assert.deepEqual([r.holiday, r.notes.length], [0, 1]);
   assert.ok(run({ rank: '固定', holidaySales: '1' }, { holidayRate: '' }).errors.length);
+});
+test('ライフカルテは店販と合算して率を決め、合計にかける', () => {
+  const r = run({ rank: '固定', retail: '6000', lifeSales: '4000' });
+  assert.deepEqual([r.retail, r.lifeSales, r.retailRate, r.retailPay, r.total], [6000, 4000, 8, 800, 100800]);
+  assert.equal(run({ rank: '固定', retail: '6000', lifeSales: '3999' }).total, 100500);
+  assert.equal(run({ rank: '固定', lifeSales: '11000' }, { tax: 'in' }).total, 100800);
+  assert.equal(run({ rank: '歩合', nom: '0', lifeSales: '10000' }).total, 110800);
 });
 test('間違った入力やルール不足は計算せずエラー', () => {
   for (const [row, r] of [

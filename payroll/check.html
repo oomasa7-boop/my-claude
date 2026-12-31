@@ -132,7 +132,7 @@ function update() {
     const s = found || { nom: 0, free: 0, retail: 0 };
     if (Object.values(s).some(v => v < 0)) { bad('CSVの売上の合計がマイナスです'); return box; }
     const roleSales = r.role && storeTech !== null ? storeTech : mine.roleSales;
-    const again = Payroll.calc({ ...rules, tax: 'ex' }, { ...r, roleSales: String(roleSales), holidaySales: String(holiday), nom: String(s.nom), free: String(s.free), retail: String(s.retail) });
+    const again = Payroll.calc({ ...rules, tax: 'ex' }, { ...r, roleSales: String(roleSales), holidaySales: String(holiday), lifeSales: String(mine.lifeSales), nom: String(s.nom), free: String(s.free), retail: String(s.retail) });
     if (again.total === undefined) { bad(again.errors.join('、')); return box; }
     const said = Shared.parseNum(r.total);
     const table = [['指名技術売上', mine.nom, s.nom, SLACK, isComm], ['フリー技術売上', mine.free, s.free, SLACK, isComm], ['店販売上', mine.retail, s.retail, SLACK, true], ['休日の技術売上', mine.holidaySales, holiday, SLACK, !isComm && !!salon && !!(holiday || mine.holidaySales)], ['店の技術売上', mine.roleSales, roleSales, SLACK, !!r.role && storeTech !== null], ['給与合計', said, again.total, SLACK, true]]
@@ -143,11 +143,12 @@ function update() {
     box.append(el('div', { className: 'scroll' }, el('table', {}, el('tr', {}, ...['', '申告', 'CSVから計算', '差'].map(t => el('th', { textContent: t }))),
       ...table.map(x => el('tr', { className: x.ng ? 'bad' : '' }, ...[x.l, x.a === null || Number.isNaN(x.a) ? '読めません' : yen(x.a), yen(x.b), yen(x.d)].map(t => el('td', { textContent: t })))))));
     if (salon?.both.has(key)) box.append(el('p', { className: 'hint', textContent: '複数のCSVにいるため、売上を合算して比べています。同じ名前の別の人なら、1店舗ずつ確認してください' }));
+    if (mine.lifeSales) box.append(el('p', { className: 'hint', textContent: `ライフカルテの売上 ${yen(mine.lifeSales)}(税抜)は、申告のまま店販と合わせて計算しています` }));
     const extra = again.gross - again.main - again.retailPay;
     if (r.role && storeTech === null) box.append(el('p', { className: 'hint', textContent: 'CSVが複数あるため、店の技術売上は申告のまま使っています。店ごとに1つずつ読み込むと照合できます' }));
     if (extra || mine.deduct || mine.trip) box.append(el('p', { className: 'hint', textContent: `給与合計に入れた手当・控除: 手当 ${yen(extra)}、勤怠控除 ${yen(mine.deduct)}、旅行積立 ${yen(mine.trip)}` }));
     ai.push({ スタッフ: `スタッフ${i + 1}`, ランク: r.rank, 申告: { 指名技術売上: mine.nom, フリー技術売上: mine.free, 店販売上: mine.retail, 給与合計: said }, CSV集計_税抜: { 指名技術売上: s.nom, フリー技術売上: s.free, 店販売上: s.retail },
-      手当合計: extra, 勤怠控除: mine.deduct, 旅行積立: mine.trip, この画面の計算結果: again.total });
+      ライフカルテ売上_税抜: mine.lifeSales, 手当合計: extra, 勤怠控除: mine.deduct, 旅行積立: mine.trip, この画面の計算結果: again.total });
     return box;
   });
   const rest = Object.entries(agg.by).filter(([k]) => !used.has(k) && k !== Shared.nameKey(Shared.SB_FREE)).map(([, s]) => s);
@@ -162,7 +163,7 @@ function update() {
 計算の決まり
 - commが"yes"のランク: 「指名技術売上×nomの率+フリー技術売上×freeの率」と「fixed」の高いほう。それ以外のランク: fixed
 - 率は、税抜売上がfrom以上になった段のうち、いちばん上の段の率を売上全体にかける。円未満は項目ごとに四捨五入
-- 店販歩合は、retailの率で同じように計算する
+- 店販歩合は、「店販売上+ライフカルテ売上」の合計に、retailの率で同じように計算する
 - 給与合計 = 上の金額+店販歩合+手当合計−勤怠控除−旅行積立
 
 ルール
