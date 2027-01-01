@@ -195,9 +195,10 @@
     return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, await aesKey(key), b.slice(12)));
   }
 
-  // 店長用の名簿 [{ store, name, rank, role, alias, multi, skip, was, only, family }]。形が違えば空にする
+  // 店長用の名簿 [{ store, name, rank, role, alias, multi, skip, was, only, family, apart }]。形が違えば空にする
   // skip が 'yes' の人(業務委託など)は計算に入れない。multi が 'yes' の人は、ほかの店舗の売上も所属店舗に合算する。was は店舗名を直したときの前の名前
-  const cleanStaff = list => Array.isArray(list) ? list.filter(s => s && s.name && s.store).map(s => Object.fromEntries(['store', 'name', 'rank', 'role', 'alias', 'multi', 'skip', 'was', 'only', 'family'].map(k => [k, String(s[k] ?? '')]))) : [];
+  // apart が 'yes' の人の売上は、店の売上で決まる役職手当のもとに入れない
+  const cleanStaff = list => Array.isArray(list) ? list.filter(s => s && s.name && s.store).map(s => Object.fromEntries(['store', 'name', 'rank', 'role', 'alias', 'multi', 'skip', 'was', 'only', 'family', 'apart'].map(k => [k, String(s[k] ?? '')]))) : [];
   // 名簿の人とCSVの名前が合うか。名字だけの登録なら「名字 名前」とも合う
   const small = s => String(s).normalize('NFKC').replace(/ヶ/g, 'ケ').trim();
   const names = p => [p.name, ...String(p.alias || '').split(/[、,]/)].map(n => nameKey(small(n))).filter(Boolean);
@@ -235,6 +236,9 @@
     return one(p => matches(p, name) || names(p).includes(nameKey(id)))
       || one(p => names(p).some(n => n.length > 1 && /[^\x00-\x7f]/.test(n) && key(name).startsWith(key(n))));
   }
+  // 役職手当のもとになる店の技術売上。店舗全体から、名簿で apart の人の分を引く
+  const roleTech = (sb, people, store) => sb.staff.filter(s => people.some(p => p.apart === 'yes' && nameKey(p.store) === nameKey(store) && matches(p, s.name)))
+    .reduce((n, s) => n - s.nom - s.free - s.holidaySales, sb.storeTech);
   function skipOf(staff, store, name) {
     const here = staff.filter(p => nameKey(p.store) === nameKey(store)), hit = here.find(p => matches(p, name));
     if (hit) return hit.skip === 'yes' ? 'yes' : '';
@@ -326,7 +330,7 @@
   const report = (r, c) => ({ store: r.store, name: r.name, alias: r.alias || '', rank: r.rank, role: r.role || '', nom: c.nom, free: c.free, retail: c.retail, lifeSales: c.lifeSales,
     holidaySales: c.isComm ? 0 : c.holidaySales, roleSales: r.role ? c.roleSales : 0, ...Object.fromEntries(['late', 'early', 'absent'].map(k => [k, parseNum(r[k]) || 0])), family: c.family, trip: c.trip, adj: c.adj, total: c.total });
 
-  const api = { PACK, mail, mailer, report, fromLifekarte, shopOf, whoIs, matches, skipOf, cleanStaff, guessStore, mostStore, strays, unmix, align, byStore, workMonth, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, fromPasted, SB_FREE, nameKey, parseNum };
+  const api = { PACK, mail, mailer, report, fromLifekarte, shopOf, whoIs, matches, skipOf, roleTech, cleanStaff, guessStore, mostStore, strays, unmix, align, byStore, workMonth, guessMonth, encrypt, decrypt, toLink, fromLink, rulesFor, decode, parseCsv, fromSalonBoard, combine, isNamed, fromCopied, fromPasted, SB_FREE, nameKey, parseNum };
   if (typeof module !== 'undefined') module.exports = api;
   else {
     root.Shared = api;

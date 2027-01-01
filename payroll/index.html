@@ -468,6 +468,7 @@ async function load(f, store) {
   const maybe = staff.filter(s => plan.get(s) === 'new' && !known(s.name) && Shared.skipOf(ROSTER, store, s.name) === 'ask');
   for (const s of maybe) plan.set(s, 'skip');
   const apply = () => {
+    const shopTech = Shared.roleTech(sb, ROSTER, store);
     const put = n => String(cur.rules.tax === 'in' ? n : Payroll.toExTax(n));
     const sums = new Map();
     for (const [s, to] of plan) {
@@ -500,10 +501,10 @@ async function load(f, store) {
       const r = cur.rows.find(r => here(r) && Shared.nameKey(r.name) === Shared.nameKey(p.name));
       if (!['nom', 'free', 'retail', 'holidaySales'].some(k => Shared.parseNum(r[k]))) { sums.set(r, none()); zero.push(p); }
     }
-    for (const [r, s] of sums) Object.assign(r, { store, nom: put(s.nom), free: put(s.free), retail: put(s.retail), roleSales: put(sb.storeTech), ...(s.holidaySales ? { holidaySales: put(s.holidaySales) } : {}) });
+    for (const [r, s] of sums) Object.assign(r, { store, nom: put(s.nom), free: put(s.free), retail: put(s.retail), roleSales: put(shopTech), ...(s.holidaySales ? { holidaySales: put(s.holidaySales) } : {}) });
     // 前の月から引き継いだ人や、画面で足した人も、CSVに名前がなければ売上0円で計算する
     for (const r of cur.rows) if (r.store.trim() && here(r) && r.name && !sums.has(r) && !SOLD.some(k => r[k])) Object.assign(r, { nom: '0', free: '0', retail: '0' });
-    for (const r of cur.rows) if (r.store.trim() && here(r)) r.roleSales = put(sb.storeTech); // 役職手当は店の売上で決まるので、CSVに名前がない人の分も新しくする
+    for (const r of cur.rows) if (r.store.trim() && here(r)) r.roleSales = put(shopTech); // 役職手当は店の売上で決まるので、CSVに名前がない人の分も新しくする
     Shared.align(cur.rows, crew, blankRow); // いま足した人を「名簿に合わせた」と覚える
     // 前にちがう店舗のCSVをこの店舗に入れてしまったときの、この店舗にいない人(名簿にもCSVにもなく、ランクもない)を外す
     const stray = Shared.strays(cur.rows, ROSTER).filter(r => here(r) && !sums.has(r));

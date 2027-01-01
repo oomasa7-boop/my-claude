@@ -60,7 +60,7 @@ test('CSVの名前から店舗を、ファイル名から月を当てる', () =>
   assert.equal(X.guessMonth('uriage_20261230191113.csv'), '2026-12');
   assert.equal(X.guessMonth('uriage_20270103091500 (1).csv'), '2026-12');
   assert.equal(X.guessMonth('real.csv'), '');
-  assert.deepEqual(X.cleanStaff([{ store: 'A店', name: 'x', rank: '見本' }, { name: 'y' }]), [{ store: 'A店', name: 'x', rank: '見本', role: '', alias: '', multi: '', skip: '', was: '', only: '', family: '' }]);
+  assert.deepEqual(X.cleanStaff([{ store: 'A店', name: 'x', rank: '見本' }, { name: 'y' }]), [{ store: 'A店', name: 'x', rank: '見本', role: '', alias: '', multi: '', skip: '', was: '', only: '', family: '', apart: '' }]);
 });
 test('計算に入れない人を、店舗と名前で見分ける', () => {
   const s = [{ store: 'A店', name: '見ケ本', skip: 'yes' }, { store: 'A店', name: '例', skip: 'yes' }, { store: 'A店', name: '森' }];
@@ -73,6 +73,13 @@ test('計算に入れない人を、店舗と名前で見分ける', () => {
   assert.equal(X.skipOf(o, 'C店', '林 花子'), '');
   assert.equal(X.skipOf(o, 'C店', '谷'), 'other');
   assert.equal(X.skipOf(o, 'D店', '谷'), '');
+});
+test('役職手当のもとから、名簿で決めた人の売上だけを引く', () => {
+  const s = (name, nom, free, holidaySales = 0) => ({ name, nom, free, retail: 7, holidaySales });
+  const sb = { staff: [s('見ヶ本　花子', 100, 20, 3), s('例', 40, 0), s('森', 500, 60)], storeTech: 723 }; // 休日の行も、店舗全体には入っている
+  const people = [{ store: 'A店', name: '見ケ本', skip: 'yes', apart: 'yes' }, { store: 'A店', name: '例', skip: 'yes' }, { store: 'B店', name: '森', apart: 'yes' }];
+  assert.equal(X.roleTech(sb, people, 'Ａ店'), 600);
+  assert.equal(X.roleTech(sb, people, 'C店'), 723);
 });
 test('暗号化したルールは、正しい鍵でだけ読める', async () => {
   const enc = await X.encrypt('見本', 'kagi-no-mihon-123');
