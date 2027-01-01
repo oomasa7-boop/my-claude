@@ -12,6 +12,7 @@
   <h1>給料の計算</h1>
   <p id="noRules" class="err" hidden>給与ルールを読み込めていません。店長からもらったリンクで開いてください。</p>
   <section class="panel">
+    <div id="who" hidden><label>店舗(所属)<select id="myStore"></select></label><label>名前(サロンボードと同じ名前)<input id="myName" autocomplete="off"></label></div>
     <label>ランク<select id="rank"></select></label>
     <label>役職(店長・副店長だけ)<select data-k="role" id="role"></select></label>
     <div id="roleBox">
@@ -58,7 +59,6 @@
     <div id="result"></div>
     <div id="sendBox" hidden>
       <h2 id="sendTitle"></h2>
-      <label>店舗(所属)<select id="myStore"></select></label><label>名前<input id="myName" autocomplete="off" placeholder="サロンボードの名前"></label>
       <a id="send" class="primary button">会社に送る(メールが開きます)</a>
       <p id="sendInfo" class="hint" role="status"></p>
       <details>
@@ -149,6 +149,7 @@ $('rank').onchange = () => { row.rank = $('rank').value; update(); };
 $('more').open = $('two').checked;
 // 三重チェック: 自分の結果を会社に送る(送るだけで、ほかの人の分は見られない)
 const SEND = window.PAYROLL_SEND;
+$('who').hidden = SEND?.kind !== '本人';
 $('sendTitle').textContent = `${+ym.slice(0, 4)}年${+ym.slice(5)}月分を会社に送る`;
 $('myStore').replaceChildren(el('option', { value: '', textContent: '選んでください' }), ...(SEND?.stores || []).map(s => el('option', { value: s, textContent: s })));
 $('myStore').value = SEND?.stores?.includes(me.store) ? me.store : ''; $('myName').value = me.name || '';
@@ -156,7 +157,7 @@ $('myStore').onchange = $('myName').oninput = update;
 if (SEND) toMail = Shared.mailer(SEND, { app: $('send'), web: $('sendWeb'), copy: $('sendCopy'), info: $('sendInfo') }, () => {
   const store = $('myStore').value, name = $('myName').value.trim();
   if (!answer) return 'ランクと売上を入れてください。';
-  if (!store || !name) return '店舗と名前を入れてください。';
+  if (!store || !name) return 'いちばん上で、店舗と名前を入れてください。';
   const r = Shared.report({ ...answer[0], store, name }, answer[1]), when = `${+ym.slice(0, 4)}年${+ym.slice(5)}月分`;
   const more = [['指名売上', r.nom], ['フリー売上', r.free], ['店販', r.retail], ['ライフカルテ', r.lifeSales], ['休日売上', r.holidaySales]].filter(x => x[1]).map(([l, v]) => `${l}(税抜) ${yen(v)}`);
   return { month: ym, rows: [r], title: `${when} 本人 ${store} ${name}`, lines: [`${when} 本人の計算`, `${store} ${name}`, `給料 ${yen(r.total)}`, '', ...more, ...[['遅刻', r.late], ['早退', r.early], ['欠勤', r.absent]].filter(x => x[1]).map(([l, v]) => `${l} ${v}回`)] };

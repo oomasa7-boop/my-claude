@@ -8,7 +8,7 @@ const LABEL = { rank: 'ランク', role: '役職', nom: '指名売上', free: '�
 const FROM_SALES = ['rank', 'role', 'nom', 'free', 'retail', 'holidaySales', 'roleSales']; // 会社(③)は売上から分かる項目だけを比べる
 const COUNTS = ['late', 'early', 'absent'];
 
-const nameKey = v => String(v).normalize('NFKC').replace(/ヶ/g, 'ケ').replace(/\s/g, '').toLowerCase();
+const nameKey = v => String(v).normalize('NFKC').replace(/ヶ/g, 'ケ').replace(/髙/g, '高').replace(/\s/g, '').toLowerCase();
 
 // メールの本文 → 送られた人の計算。途中で切れた文や、合言葉の違うものは受け取らない
 function readMail(body, tokens) {
@@ -80,7 +80,10 @@ function compare(records, month) {
   for (const from of ['店長', '会社']) for (const [k, r] of latest[from]) people.set(k, { ...people.get(k), store: r.store, name: r.name, [from]: r });
   const lost = [];
   for (const r of latest.本人.values()) {
-    const first = nameKey(String(r.name).trim().split(/\s+/)[0]), hit = [...people.values()].filter(p => nameKey(p.store) === nameKey(r.store) && [p.店長, p.会社].some(q => q && names(q).some(n => n === nameKey(r.name) || n === first)));
+    const key = nameKey(r.name), first = nameKey(String(r.name).trim().split(/\s+/)[0]), wide = s => /[^\x00-\x7f]/.test(s);
+    const find = f => [...people.values()].filter(p => nameKey(p.store) === nameKey(r.store) && [p.店長, p.会社].some(q => q && names(q).some(f)));
+    let hit = find(n => n === key || n === first);
+    if (!hit.length && wide(key)) hit = find(n => n.startsWith(key) || (n.length > 1 && wide(n) && key.startsWith(n))); // 名字だけや、空白のない本名でも見つける
     if (hit.length === 1 && !hit[0].本人) hit[0].本人 = r;
     else lost.push({ store: r.store, name: r.name, 本人: r, why: !hit.length ? '名前が②③にありません。店舗と名前を確かめてください' : hit.length > 1 ? '同じ名前の人が2人以上います' : '同じ人が別の名前で2回送っています' });
   }
