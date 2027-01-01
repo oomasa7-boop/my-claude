@@ -41,6 +41,12 @@ test('送り直したら最後の分を使い、名字と名前・別名でも�
   for (const name of ['見本　花子', '見本花子', 'MIHON']) assert.equal(G.compare([rec('本人', { name }), rec('店長', { alias: '見本 花子、mihon' }), rec('会社')], '2026-12').length, 1, name);
   const t = G.compare([rec('本人', { name: '別人' }), rec('店長'), rec('会社')], '2026-12'); assert.equal(t.length, 2); assert.match(t.find(r => r[1] === '別人')[6], /②③にありません/);
   assert.equal(G.compare([rec('本人', { store: 'B店' }), rec('店長')], '2026-12').length, 2);
+  // 名字だけや、空白のない本名でも見つける。同じ名字が2人いるときは、決めつけない
+  const who = (name, ...co) => G.compare([rec('本人', { name }), ...co.map(x => rec('会社', x))], '2026-12').filter(r => r[2] !== '').map(r => [r[1], r[4] !== '']);
+  const a = { name: 'HANA', alias: '高見 花子' }, b = { name: '例', alias: '例田' };
+  for (const [name, to] of [['高見', 'HANA'], ['髙見花子', 'HANA'], ['例田次郎', '例']]) assert.deepEqual(who(name, a, b), [[to, true]], name);
+  assert.deepEqual(who('高見', a, { name: 'JIRO', alias: '高見次郎' }), [['高見', false]]);
+  assert.deepEqual(who('HA', a, b), [['HA', false]]);
 });
 test('タイムカードのフォームから、その月の回数を人ごとに読む', () => {
   const H = 'タイムスタンプ,集計対象月,スタッフ名（漢字フルネーム）,欠勤,遅刻,早退,有給休暇\n', P = (name, alias = '', skip = '') => ({ store: 'A店', name, alias, skip }), hana = P('HANA', '見本花子'), taro = P('見本'), out = P('外部', '', 'yes');
